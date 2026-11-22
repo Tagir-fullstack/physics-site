@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useApiClient } from '../../lib/apiClient'
 import { createPortal } from 'react-dom'
 import { useAuth } from '../../context/AuthContext'
-import { useStudentProfile, type StudentProfile } from '../../lib/studentProfile'
+import { studentRequest, useStudentProfile, type StudentProfile } from '../../lib/studentProfile'
 import StudentIdentityForm from '../../components/StudentIdentityForm'
 import Electrodes from '../../components/Electrodes'
 import ElectroCoordinates from '../../components/ElectroCoordinates'
 import AxisPlot from '../../components/ElectroAxisPlot'
+import MonitorActionIcon from '../../components/MonitorActionIcon'
 import ElectroVariantControls from '../../components/ElectroVariantControls'
 import { activeElectroPractice, type ElectroPracticeSelection } from '../../lib/electrostaticsSelection'
 import { variantDescription, axisOrigin, electrodes, toDisplayPoint, toModelPoint, electroVariant, electrodeAt, potentialLevels, fieldEstimate, type ElectroVariant, type Point } from '../../lib/electrostatics'
@@ -59,9 +62,9 @@ function Meter({ value, on, digital }: { value: number; on: boolean; digital: bo
   const angle = -65 + value / 15 * 130, x = 110 + Math.sin(angle * Math.PI / 180) * 68, y = 97 - Math.cos(angle * Math.PI / 180) * 68
   return <div className={`es-meter${digital ? '' : ' es-meter-analog'}`}><svg viewBox="0 0 220 125" role="img" aria-label="Стрелочный вольтметр, шкала от 0 до 15 В"><path d="M32 62A86 86 0 0 1 188 62" fill="none" stroke="currentColor" opacity=".4"/>{Array.from({ length: 16 }, (_, i) => { const a = (-65 + i / 15 * 130) * Math.PI / 180; return <g key={i}><path d={`M${110 + Math.sin(a) * 79} ${97 - Math.cos(a) * 79}L${110 + Math.sin(a) * 85} ${97 - Math.cos(a) * 85}`} stroke="currentColor"/>{i % 5 === 0 && <text x={110 + Math.sin(a) * 65} y={100 - Math.cos(a) * 65} textAnchor="middle">{i}</text>}</g> })}<path d={`M110 97L${on ? x : 48} ${on ? y : 68}`} stroke="#c94f43" strokeWidth="2"/><circle cx="110" cy="97" r="4" fill="currentColor"/><text x="110" y="116" textAnchor="middle">V · 0–15</text></svg>{digital && <output aria-live="off"><span>{on ? fmt(value) : '—'}</span><small>В</small></output>}<span>Относительно электрода 0 В</span></div>
 }
-function Experiment({ variant: v, student, practice, variantControls }: { variant: ElectroVariant; student: StudentProfile; practice: boolean; variantControls: ReactNode }) {
+function Experiment({ variant: v, student, practice, variantControls, verification = false, monitorPath }: { variant: ElectroVariant; student: StudentProfile; practice: boolean; variantControls: ReactNode; verification?: boolean; monitorPath?: string | null }) {
   const { user, isPremium } = useAuth()
-  const key = `physez-electrostatics-${v.revision === 3 ? 'v3' : v.layout && v.layout !== 'classic' ? 'v2' : 'v1'}:${user?.id}:${student.id}:${practice ? 'practice' : 'assigned'}:${v.number}`
+  const key = `physez-electrostatics-${v.revision === 3 ? 'v3' : v.layout && v.layout !== 'classic' ? 'v2' : 'v1'}:${user?.id}:${student.id}:${verification ? 'verification' : practice ? 'practice' : 'assigned'}:${v.number}`
   const [notebook, setNotebook] = useState<ElectroNotebook>(() => { if (!isPremium) return emptyElectroNotebook(); try { const data: unknown = JSON.parse(localStorage.getItem(key) || 'null'); return validElectroNotebook(data, v) ? data : emptyElectroNotebook() } catch { return emptyElectroNotebook() } })
   const [saveError, setSaveError] = useState(''), [notice, setNotice] = useState(''), [power, setPower] = useState(false)
   const [probe, setProbe] = useState<Point>({ x: 90, y: 120 }), [level, setLevel] = useState(potentialLevels(v)[0])
@@ -128,7 +131,7 @@ function Experiment({ variant: v, student, practice, variantControls }: { varian
   }
   const exportReport = () => {
     const cell = (value: unknown) => { const text = typeof value === 'string' && /^[=+@\-\t\r]/.test(value) ? "'" + value : String(value ?? ''); return '"' + text.replace(/"/g, '""') + '"' }
-    const rows: unknown[][] = [['Исследование электростатических полей'], [`${student.lastName} ${student.firstName}`, student.group, `Вариант ${v.number}`, practice ? 'Учебный режим' : 'Назначенный вариант'], [variantDescription(v), 'U, В', v.voltage, 'Шаг, В', v.interval], ['Электроды', 'x, мм', 'y, мм', 'Потенциал, В', 'Форма', 'Радиус, мм', 'Длина, мм', 'Угол к оси x, градусы'], ...electrodes(v).map((e, i) => [i + 1, toDisplayPoint(e).x, toDisplayPoint(e).y, e.potential * v.voltage, e.shape === 'disc' ? 'Диск' : 'Пластина', e.shape === 'disc' ? e.radius : '', e.shape === 'plate' ? e.length : '', e.shape === 'plate' ? (e.angle + 90) % 180 : '']), ['Точки эквипотенциалей'], ['Уровень, В', 'x, мм', 'y, мм', 'Измерено, В'], ...notebook.points.map(p => [p.level, toDisplayPoint(p).x, toDisplayPoint(p).y, p.potential]), ['График φ(r)'], ['r, мм', 'φ, В'], ...notebook.axis.map(p => [axisOrigin(v) - p.y, p.potential]), ['Напряжённость'], ['φA, В', 'φB, В', 'Δl, мм', 'E введённое, В/м'], ...notebook.pairs.map(p => [p.a.potential, p.b.potential, fieldEstimate(p.a, p.b)?.distanceMm, p.answer]), ['Вывод', notebook.conclusion], ...questions.map((q, i) => [q, notebook.answers[i]])]
+    const rows: unknown[][] = [['Исследование электростатических полей'], [`${student.lastName} ${student.firstName}`, student.group, `Вариант ${v.number}`, verification ? 'Проверка преподавателем' : practice ? 'Учебный режим' : 'Назначенный вариант'], [variantDescription(v), 'U, В', v.voltage, 'Шаг, В', v.interval], ['Электроды', 'x, мм', 'y, мм', 'Потенциал, В', 'Форма', 'Радиус, мм', 'Длина, мм', 'Угол к оси x, градусы'], ...electrodes(v).map((e, i) => [i + 1, toDisplayPoint(e).x, toDisplayPoint(e).y, e.potential * v.voltage, e.shape === 'disc' ? 'Диск' : 'Пластина', e.shape === 'disc' ? e.radius : '', e.shape === 'plate' ? e.length : '', e.shape === 'plate' ? (e.angle + 90) % 180 : '']), ['Точки эквипотенциалей'], ['Уровень, В', 'x, мм', 'y, мм', 'Измерено, В'], ...notebook.points.map(p => [p.level, toDisplayPoint(p).x, toDisplayPoint(p).y, p.potential]), ['График φ(r)'], ['r, мм', 'φ, В'], ...notebook.axis.map(p => [axisOrigin(v) - p.y, p.potential]), ['Напряжённость'], ['φA, В', 'φB, В', 'Δl, мм', 'E введённое, В/м'], ...notebook.pairs.map(p => [p.a.potential, p.b.potential, fieldEstimate(p.a, p.b)?.distanceMm, p.answer]), ['Вывод', notebook.conclusion], ...questions.map((q, i) => [q, notebook.answers[i]])]
     download(`electrostatics-${v.number}.csv`, '\uFEFF' + rows.map(row => row.map(cell).join(';')).join('\r\n'), 'text/csv;charset=utf-8')
   }
   const exportMap = () => {
@@ -156,8 +159,8 @@ function Experiment({ variant: v, student, practice, variantControls }: { varian
       <div className={`es-map-readout${isPremium ? '' : ' es-map-readout-basic'}`}>{isPremium && <span className="es-probe-coordinates">Зонд: x = <span>{fmt(toDisplayPoint(probe).x)}</span> · y = <span>{fmt(toDisplayPoint(probe).y)}</span> мм</span>}{isPremium && <output>{power ? fmt(reading) + ' В' : 'Питание выключено'}</output>}<span>Сетка 5 мм</span></div>
       <p className="es-hint es-orientation-hint">На телефоне удобнее работать в альбомной ориентации.</p>
     </section>
-    <aside className="es-panel es-controls" aria-label="Параметры опыта"><SectionTitle step="2">Параметры опыта</SectionTitle>
-      <div className="es-assignment"><strong>{practice ? 'Тренировка' : 'Вариант'} № {v.number}</strong><span>{variantDescription(v)}</span><small>{student.lastName} {student.firstName} · {student.group}</small></div>{variantControls}
+    <aside className="es-panel es-controls" aria-label="Параметры опыта"><div className="es-controls-heading"><SectionTitle step="2">Параметры опыта</SectionTitle>{monitorPath && <Link className="es-monitor-icon" to={monitorPath} aria-label="Мониторинг лабораторной" title="Мониторинг лабораторной"><MonitorActionIcon action="monitor"/></Link>}</div>
+      <div className="es-assignment"><strong>{verification ? 'Проверка варианта' : practice ? 'Тренировка' : 'Вариант'} № {v.number}</strong><span>{variantDescription(v)}</span><small>{student.lastName} {student.firstName} · {student.group}</small></div>{variantControls}
       <button className={power ? 'es-primary' : ''} onClick={() => { setPower(!power); if (!power) { const e = electrodeAt(v, probe); if (e !== null) setChecks(old => old.includes(e) ? old : [...old, e]) } }}>Сеть: {power ? 'включена' : 'выключена'}</button>
       <Meter value={reading} on={power} digital={isPremium}/><div className="es-parameter-summary"><span>Источник <strong>{v.voltage} В</strong></span><span>Шаг Δφ <strong>2 В</strong></span></div>
       {isPremium && <div className="es-coordinates">{(['x', 'y'] as const).map(axis => <label key={axis}>{axis}, мм<input type="number" step="0.5" min={axis === 'x' ? -120 : -90} max={axis === 'x' ? 120 : 90} value={toDisplayPoint(probe)[axis]} onChange={e => { if (e.target.value !== '' && Number.isFinite(e.target.valueAsNumber)) move(toModelPoint({ ...toDisplayPoint(probe), [axis]: e.target.valueAsNumber })) }}/></label>)}</div>}
@@ -180,21 +183,69 @@ function Experiment({ variant: v, student, practice, variantControls }: { varian
     </>}
   </>
 }
-export default function Electrostatics() {
+function PersonalElectrostatics() {
   const { profile, loading, error, refresh, setProfile } = useStudentProfile()
   const { user, isPremium } = useAuth()
+  const monitorPath = useElectroMonitorPath()
   const [selection, setSelection] = useState<ElectroPracticeSelection | null>(null)
   const [revision, setRevision] = useState(0)
   const practiceNumber = activeElectroPractice(selection, user?.id ?? null, profile?.id ?? null, isPremium)
-  const controls = profile && user && isPremium ? <ElectroVariantControls number={practiceNumber ?? profile.variantNumber ?? 1} custom={practiceNumber !== null} onApply={number => { if (!isPremium) return; setSelection({ userId: user.id, studentId: profile.id, number }); setRevision(n => n + 1) }} onReset={() => { setSelection(null); setRevision(n => n + 1) }}/> : null
+  const controls = profile && user && isPremium ? <ElectroVariantControls key={`${user.id}:${profile.id}:${monitorPath}:${practiceNumber ?? profile.variantNumber}`} monitorPath={monitorPath} number={practiceNumber ?? profile.variantNumber ?? 1} custom={practiceNumber !== null} onApply={number => { if (!isPremium) return; setSelection({ userId: user.id, studentId: profile.id, number }); setRevision(n => n + 1) }} onReset={() => { setSelection(null); setRevision(n => n + 1) }}/> : null
   const assignedNumber = profile?.variantNumber
   const variant = useMemo(() => electroVariant(practiceNumber ?? assignedNumber ?? 1, profile?.id), [practiceNumber, assignedNumber, profile?.id])
   return <main className="es-page"><div className="es-container"><header className="es-heading"><span>ИНТЕРАКТИВНАЯ ЛАБОРАТОРИЯ №6</span><h1>Исследование электростатических полей</h1></header>
 
     {loading ? <section className="es-panel" role="status">Загружаем профиль…</section> : error ? <section className="es-panel"><p role="alert">{error}</p><button onClick={() => void refresh()}>Повторить</button></section> : !profile ? <section className="es-panel"><h2>Ваши данные для лабораторной</h2><StudentIdentityForm start onComplete={setProfile}/></section> : !assignedNumber ? <section className="es-panel"><p>У профиля ещё нет постоянного номера варианта. Обновите профиль перед началом работы.</p><button onClick={() => void refresh()}>Обновить профиль</button></section> : <>
-      <Experiment key={`${profile.id}:${variant.number}:geometry-${variant.revision ?? 'legacy'}:${practiceNumber === null ? 'assigned' : 'practice'}:${revision}:${isPremium ? 'pro' : 'basic'}`} variant={variant} student={profile} practice={practiceNumber !== null} variantControls={controls}/>
+      <Experiment key={`${profile.id}:${variant.number}:geometry-${variant.revision ?? 'legacy'}:${practiceNumber === null ? 'assigned' : 'practice'}:${revision}:${isPremium ? 'pro' : 'basic'}`} variant={variant} student={profile} practice={practiceNumber !== null} variantControls={controls} monitorPath={monitorPath}/>
       {isPremium && <section className="es-panel" id="es-instructions"><div className="es-panel-heading"><h2>{practiceNumber === null ? 'Ваш вариант' : 'Учебный режим'} № {variant.number}</h2><span>{profile.lastName} {profile.firstName} · {profile.group}</span></div><p>{variantDescription(variant)} · U = {variant.voltage} В · шаг Δφ = {variant.interval} В · расстояние между основными электродами {fmt(Math.hypot(electrodes(variant)[0].x - electrodes(variant)[1].x, electrodes(variant)[0].y - electrodes(variant)[1].y))} мм{variant.revision !== 3 && variant.geometry !== 'plates' && <> · радиус {variant.radius} мм</>}{variant.revision !== 3 && variant.geometry !== 'discs' && <> · длина пластины {electrodes(variant).find(e => e.shape === 'plate')?.length} мм</>}</p><p className="es-hint">Назначенный номер {assignedNumber} связан с вашим профилем. Учебный режим не меняет назначение, его записи хранятся отдельно.</p></section>}
 
     </>}
   </div></main>
+}
+
+// Navigation is disclosed by the same server scope that protects the monitor.
+function useElectroMonitorPath() {
+  const { user, isLoading } = useAuth()
+  const { authFetch } = useApiClient()
+  const [access, setAccess] = useState<{ account: string; path: string | null } | null>(null)
+  useEffect(() => {
+    if (isLoading || !user) return
+    const controller = new AbortController()
+    void studentRequest<{ monitorPath: string | null }>('/api/student-profile?lab=electrostatics&view=mine', undefined, (path,init) => authFetch(path,{...init,signal:controller.signal})).then(result => {
+      if (!controller.signal.aborted) setAccess({ account:user.id, path:result.monitorPath })
+    }).catch(() => { if (!controller.signal.aborted) setAccess({account:user.id,path:null}) })
+    return () => controller.abort()
+  },[authFetch,isLoading,user])
+  if (isLoading || user && access?.account !== user.id) return undefined
+  const path = access?.account === user?.id ? access?.path : null
+  return path === '/admin/electrostatics-monitor' || path === '/teacher/electrostatics-monitor' ? path : null
+}
+function VerifiedElectrostatics({ studentId, monitorBase }: { studentId: string; monitorBase: string }) {
+  const navigate = useNavigate()
+  const { user, isLoading } = useAuth()
+  const { authFetch } = useApiClient()
+  const monitorPath = useElectroMonitorPath()
+  const [retry,setRetry] = useState(0)
+  const [result,setResult] = useState<{ key:string; student?:StudentProfile; variant?:ElectroVariant; error?:string } | null>(null)
+  const key = JSON.stringify([user?.id,studentId,retry])
+  useEffect(() => {
+    if (isLoading || !user) return
+    const controller = new AbortController()
+    // Existing endpoint authenticates the teacher and checks access to this student.
+    // Only keep the authorized assignment; the instrument still calculates locally.
+    void studentRequest<{ student:StudentProfile; variant:ElectroVariant }>(`/api/student-profile?lab=electrostatics&view=expected&id=${encodeURIComponent(studentId)}`,undefined,(path,init)=>authFetch(path,{...init,signal:controller.signal})).then(data => {
+      if (!controller.signal.aborted) setResult({key,student:data.student,variant:data.variant})
+    }).catch(error => { if (!controller.signal.aborted) setResult({key,error:error instanceof Error?error.message:'Не удалось открыть установку.'}) })
+    return () => controller.abort()
+  },[authFetch,isLoading,user,studentId,key])
+  const current = result?.key === key ? result : null
+  return <main className="es-page"><div className="es-container"><header className="es-heading"><span>ЛАБОРАТОРНАЯ №6 · ПРОВЕРКА СТУДЕНТА</span><h1>Исследование электростатических полей</h1><nav className="es-verification-nav"><Link to={monitorPath ?? monitorBase}>← Мониторинг</Link><Link to="/labs/electrostatics">Вернуть мою установку</Link></nav></header>
+    {!isLoading && !user ? <section className="es-panel">Войдите в аккаунт преподавателя.</section> : !current ? <section className="es-panel" role="status">Загружаем установку студента…</section> : current.error ? <section className="es-panel"><p role="alert">{current.error}</p><button onClick={()=>setRetry(n=>n+1)}>Повторить</button></section> : current.student && current.variant && <><p className="es-verification-note">Установка {current.student.lastName} {current.student.firstName} · {current.student.group}. Измерения проверки сохраняются отдельно в вашем браузере.</p><Experiment key={key} variant={current.variant} student={current.student} practice={false} verification variantControls={<ElectroVariantControls key={key} number={current.variant.number} custom monitorPath={monitorPath ?? monitorBase} onApply={()=>{}} onReset={()=>navigate('/labs/electrostatics')}/>} monitorPath={monitorPath ?? monitorBase}/></>}
+  </div></main>
+}
+export default function Electrostatics() {
+  const [params] = useSearchParams()
+  const studentId = params.get('student')
+  const monitorBase = params.get('monitor') === 'teacher' ? '/teacher/electrostatics-monitor' : '/admin/electrostatics-monitor'
+  return studentId ? <VerifiedElectrostatics studentId={studentId} monitorBase={monitorBase}/> : <PersonalElectrostatics/>
 }

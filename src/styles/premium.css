@@ -27,6 +27,8 @@
 .premium-notice.error { border-color: #b76255; }
 .premium-orders article { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 0; border-top: 1px solid #383838; }
 .premium-orders p { margin: .3rem 0; }
+.premium-order-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .5rem; }
+.premium-order-actions button, .premium-order-actions a { min-height: 44px; }
 .premium-legal { display: flex; flex-wrap: wrap; gap: .7rem 1.4rem; margin-top: 1.5rem; font-size: .85rem; }
 .premium-legal-text { white-space: pre-wrap; line-height: 1.7; }
 .a11y-light-theme .premium-panel { background: #fff !important; border-color: #d5dce5; }

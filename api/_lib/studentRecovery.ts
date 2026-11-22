@@ -42,7 +42,7 @@ export async function redeemStudentRecovery(token: unknown, accountId?: string) 
         and redeemed_at is null and revoked_at is null and expires_at > now()
         and exists (select 1 from student_profiles where id = ${row.student.id}::uuid
           and (${accountId ?? null}::text is null or clerk_id is null or clerk_id = ${accountId ?? null}
-            or exists(select 1 from student_profiles alias where alias.clerk_id=${accountId ?? null} and alias.merged_into=${row.student.id}::uuid)))
+            or exists(select 1 from student_profiles alias join student_profiles source on source.id=${row.student.id}::uuid where alias.clerk_id=${accountId ?? null} and coalesce(alias.merged_into,alias.id)=coalesce(source.merged_into,source.id))))
       returning student_id
     ) update student_profiles set recovery_hash = ${newHash}, updated_at = now()
       where id in (select student_id from consumed) returning id`,

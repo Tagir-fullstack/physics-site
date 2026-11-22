@@ -1,0 +1,33 @@
+.cap-experiment-grid { grid-template-columns:minmax(0,1fr) 320px; margin-bottom:1rem; align-items:stretch; }
+.cap-scene { display:flex; flex-direction:column; }
+.cap-apparatus { display:block; width:100%; flex:1; min-height:300px; color:var(--cd-text); background:var(--cd-inset); border-radius:8px; }
+.cap-readings { display:flex; justify-content:space-between; flex-wrap:wrap; gap:.5rem; margin-top:.7rem; color:var(--cd-muted); font-size:.9rem; }
+.cap-zoom { display:flex; gap:.3rem; }
+.cap-page .cap-zoom button { padding:.3rem .5rem; font-size:.85rem; }
+.cap-zoom [aria-pressed=true] { border-color:var(--cd-blue); color:var(--cd-blue); }
+.cap-page .cd-controls { gap:.65rem; }
+.cap-page .cd-controls label { font-size:.9rem; }
+.cap-page .cd-controls :is(input,select) { padding:.5rem .65rem; }
+.cap-record { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:.4rem; align-items:end; }
+.cap-presets { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.3rem; }
+.cap-page .cap-presets button { padding:.4rem .2rem; }
+.cap-presets button[aria-pressed=true] { border-color:var(--cd-blue); color:var(--cd-blue); }
+.cap-report-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 1rem; }
+.cap-report-grid > section:first-child { grid-column:1/-1; }
+.cap-table { min-width:440px; }
+.cap-table input { min-width:70px; padding:.4rem; }
+.cap-question { margin-top:1rem; }
+.cap-page details { margin-top:.8rem; }
+.cap-page summary { cursor:pointer; color:var(--cd-blue); }
+.cap-instructions p,.cap-page details p { line-height:1.6; }
+.cap-page .cd-save-row .cd-actions { flex-shrink:0; }
+.cap-saved { padding-top:.5rem; }
+.cap-monitor-status { display:block; color:var(--text-secondary); margin-top:.25rem; }
+.cap-monitor-report.cd-page { margin:0; padding:0; }
+.cap-monitor-report .cap-report-grid { grid-template-columns:minmax(0,1fr); }
+.cap-monitor-dialog { max-height:90svh; }
+@media(min-width:961px) { .cap-scene { padding:1rem; } .cap-experiment-grid > .cd-controls { padding:1rem; gap:.4rem; } .cap-page .cd-controls label { font-size:.85rem; gap:.2rem; } .cap-page .cd-controls button { padding:.4rem .5rem; } .cap-page .cd-controls .cd-muted { font-size:.8rem; line-height:1.35; } }
+@media(min-width:961px) { .cap-apparatus { height:clamp(300px,calc(100svh - 270px),600px); flex:none; } .cap-page .cd-controls :is(input,select) { font-size:.85rem; padding:.3rem .5rem; } .cap-page .cd-controls button { font-size:.85rem; } .cap-page .cd-controls > a { font-size:.85rem; } }
+@media(max-width:960px) { .cap-experiment-grid { grid-template-columns:minmax(0,1fr); } .cap-apparatus { min-height:0; aspect-ratio:760/540; flex:auto; } .cap-report-grid { grid-template-columns:minmax(0,1fr); } }
+@media(pointer:coarse) { .cap-page button,.cap-page select,.cap-page input { min-height:44px; } }
+@media(max-width:540px) { .cap-page .cd-save-row .cd-actions { flex-direction:column; align-items:stretch; } }

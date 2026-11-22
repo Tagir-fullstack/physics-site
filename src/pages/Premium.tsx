@@ -54,6 +54,10 @@ export default function Premium() {
   const [notice, setNotice] = useState('')
   const [showCheckout, setShowCheckout] = useState(false)
   const checkoutKey = useRef<string | null>(null)
+  const refreshSummary = async () => {
+    const response = await authFetch('/api/account?billing=summary')
+    if (response.ok) setData(await response.json())
+  }
   useEffect(() => {
     if (isLoading) return
     let live = true
@@ -79,23 +83,27 @@ export default function Premium() {
       const response = await authFetch('/api/account?billing=manage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
       const body = await response.json(); if (!response.ok) throw Error(body.error || 'Не удалось выполнить действие.')
       setData(body); window.dispatchEvent(new Event('billing-access-changed'))
+      checkoutKey.current = null
       if (payload.action === 'cancelRenewal') setNotice('Будущие списания отключены. Оплаченный доступ сохраняется до конца периода. Уже отправленная в банк операция может завершиться.')
     } catch (e) { setError(e instanceof Error ? e.message : 'Ошибка запроса.') }
     finally { setBusy(false) }
   }
-  const checkout = async () => {
-    if (!user || !data?.enabled || !terms || !privacy || automatic && !consent) return
+  const checkout = async (orderId?: string) => {
+    if (!user || !data?.enabled || !orderId && (!terms || !privacy || automatic && !consent)) return
     setBusy(true); setError('')
     try {
       checkoutKey.current ??= crypto.randomUUID()
-      const response = await authFetch('/api/account?billing=checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'checkout', planId, autoRenew: automatic, termsAccepted: terms, privacyAccepted: privacy, recurringConsent: consent, legalVersion: data.legalVersion, idempotencyKey: checkoutKey.current }) })
+      const response = await authFetch('/api/account?billing=checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(orderId ? { action: 'resumeCheckout', orderId } : { action: 'checkout', planId, autoRenew: automatic, termsAccepted: terms, privacyAccepted: privacy, recurringConsent: consent, legalVersion: data.legalVersion, idempotencyKey: checkoutKey.current }) })
       const body = await response.json() as Checkout & { error?: string }
       if (!response.ok) throw Error(body.error || 'Не удалось создать заказ.')
       await loadPaymentScript(body.script)
       window.halyk!.pay(body.payment)
       setNotice('Открывается платёжная страница Halyk ePay. Данные карты вводятся только на стороне банка.')
     } catch (e) { setError(e instanceof Error ? e.message : 'Ошибка оплаты. Не создавайте повторный платёж без проверки статуса.') }
-    finally { setBusy(false) }
+    finally {
+      try { await refreshSummary() } catch { /* Keep the original payment error. */ }
+      setBusy(false)
+    }
   }
   const selected = data?.plans.find(p => p.id === planId)
   const sub = data?.subscription
@@ -131,10 +139,10 @@ export default function Premium() {
         {automatic && <label className="premium-check"><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)}/><span>Отдельно разрешаю сохранять карту у банка и списывать {price(selected?.amountMinor ?? null)} каждые {selected?.months === 12 ? '12 месяцев' : '1 месяц'} до отключения в кабинете. <Link to="/legal/recurring">Условия автопродления</Link>.</span></label>}
         {!data.enabled && <p className="premium-muted">Приём оплаты пока не открыт.</p>}
         {data.mode === 'sandbox' && <p className="premium-muted">Тестовая среда. Используйте только тестовые карты ePay.</p>}
-        {pending && <p className="premium-notice">Есть незавершённый заказ. Вернитесь к тарифам и проверьте его статус перед повторной оплатой.</p>}
+        {pending && <p className="premium-notice">Есть незавершённый заказ. Вернитесь к истории заказов, чтобы проверить статус или продолжить оплату.</p>}
         <button className="premium-primary" disabled={busy || !user || !data.enabled || !selected?.amountMinor || !terms || !privacy || automatic && !consent || pending || sub?.autoRenew} onClick={() => void checkout()}>{busy ? 'Подождите…' : !user ? 'Для оплаты войдите в аккаунт' : !data.enabled ? 'Оплата пока недоступна' : data.mode === 'sandbox' ? 'Перейти к тестовой оплате' : `Оплатить ${price(selected?.amountMinor ?? null)}`}</button>
       </section></div>}
-      {!showCheckout && data.orders.length > 0 && <section className="premium-panel"><h2>История заказов</h2><div className="premium-orders">{data.orders.map(order => <article key={order.id}><div><b>Заказ № {order.invoice} · {price(order.amountMinor)}</b><p>{orderLabels[order.status] ?? 'Проверяем статус'}</p><small>{new Date(order.createdAt).toLocaleString('ru-KZ')} · {order.recurring ? 'С автопродлением' : 'Разовый'}</small></div><button disabled={busy || !data.enabled} onClick={() => void action({ action: 'verify', orderId: order.id })}>Проверить у банка</button></article>)}</div></section>}
+      {!showCheckout && data.orders.length > 0 && <section className="premium-panel"><h2>История заказов</h2><div className="premium-orders">{data.orders.map(order => <article key={order.id}><div><b>Заказ № {order.invoice} · {price(order.amountMinor)}</b><p>{orderLabels[order.status] ?? 'Проверяем статус'}</p><small>{new Date(order.createdAt).toLocaleString('ru-KZ')} · {order.recurring ? 'С автопродлением' : 'Разовый'}</small></div><div className="premium-order-actions"><button disabled={busy || !data.enabled} onClick={() => void action({ action: 'verify', orderId: order.id })}>Проверить у банка</button>{order.canResume && <button disabled={busy || !data.enabled} onClick={() => void checkout(order.id)}>Продолжить оплату</button>}{['unknown', 'requires_action'].includes(order.status) && <a href={`mailto:tgr.aimurza@gmail.com?subject=${encodeURIComponent(`Проверка платежа ${order.invoice}`)}`}>Связаться с поддержкой</a>}</div></article>)}</div></section>}
     </>}
     {!showCheckout && <nav className="premium-legal"><Link to="/payments">Об оплате и безопасности</Link><Link to="/legal/seller">Реквизиты продавца</Link><Link to="/privacy">Конфиденциальность</Link></nav>}
   </div></main>

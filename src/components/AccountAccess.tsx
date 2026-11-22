@@ -78,7 +78,7 @@ export default function AccountAccess({ access }: Props) {
               <h3>Мониторинг результатов</h3>
               <p>Прогресс, ответы и результаты студентов.</p>
               <div className="account-tool-actions">
-                {access.role !== 'user' ? <Link to="/admin/assessment-monitor">Открыть мониторинг <span>→</span></Link> : access.isPremium ? <Link to="/teacher/tests">Результаты моих тестов <span>→</span></Link> : <small>Результаты своих тестов доступны с PRO</small>}
+                {access.role !== 'user' ? <Link to="/admin/lab-monitor">Лабораторные и срезы <span>→</span></Link> : access.isPremium ? <Link to="/teacher/tests">Результаты моих тестов <span>→</span></Link> : <small>Результаты своих тестов доступны с PRO</small>}
               </div>
             </article>
             <article className={`account-tool-card tests ${!access.isPremium ? 'account-tool-upsell' : ''}`}>

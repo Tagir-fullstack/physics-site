@@ -3,7 +3,6 @@ import type { KeyboardEvent } from 'react'
 import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
-import { isEmailAdmin } from '../../lib/apiClient'
 import { createPendulums, energy, G, impactResult, measure, PHYSICS_STEP, stepPendulums } from '../../lib/ballCollisionPhysics'
 import type { CollisionMode, PhysicsConfig, Reading } from '../../lib/ballCollisionPhysics'
 import '../../styles/collision.css'
@@ -98,7 +97,7 @@ function replaceZeroOnDigit(event: KeyboardEvent<HTMLInputElement>, replace: (va
 }
 export default function BallCollision() {
   const { user, isPremium, isLoading } = useAuth()
-  const isPro = isPremium || isEmailAdmin(user?.email)
+  const isPro = isPremium
   const [mode, setMode] = useState<CollisionMode>('elastic')
   const [mass1Input, setMass1Input] = useState('123.5')
   const [mass2Input, setMass2Input] = useState('123.5')
@@ -246,7 +245,7 @@ export default function BallCollision() {
     <motion.main className="collision-page" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
       <div className="collision-container">
         <header className="collision-header">
-          <div className="collision-eyebrow">ИНТЕРАКТИВНАЯ ЛАБОРАТОРИЯ №2</div>
+          <div className="collision-eyebrow">ИНТЕРАКТИВНАЯ ЛАБОРАТОРИЯ №3</div>
           <h1>Упругое и неупругое столкновения шаров</h1>
         </header>
 

@@ -1,24 +1,17 @@
-import { randomBytes } from 'node:crypto'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { db, schema } from './db.js'
 import type { ClerkUser } from './auth.js'
 import type { StudentIdentity } from './mechanicsAssessment.js'
-import { currentStudent, hash, identityFrom, sameOrigin, setProfileCookie } from './studentProfile.js'
+import { setProfileCookie } from './studentProfile.js'
+import { registerStudent } from './studentRegistration.js'
 
 // A public variant number never authenticates a student. Reuse only a verified
-// account/private cookie; a name collision must go through account recovery.
+// account/private cookie. Anonymous name collisions require recovery; a verified
+// account may create its own namesake without taking over the earlier profile.
 export async function studentForWork(req: VercelRequest, res: VercelResponse, account: ClerkUser | null, identity: StudentIdentity): Promise<StudentIdentity | null> {
-  if (!sameOrigin(req)) return null
-  let profile = await currentStudent(req, account)
-  if (!profile) {
-    const parsed = identityFrom(identity)
-    if (!parsed) return null
-    const secret = randomBytes(24).toString('base64url')
-    const [created] = await db.insert(schema.studentProfiles).values({ ...parsed, clerkId: account?.userId ?? null, recoveryHash: hash(secret) }).onConflictDoNothing().returning()
-    if (!created) return null
-    profile = created
-    setProfileCookie(req, res, `${created.id}.${secret}`)
-  }
+  const result=await registerStudent(req,account,identity)
+  if(!result)return null
+  const profile=result.profile
+  if(result.code)setProfileCookie(req,res,result.code)
   return { lastName: profile.lastName, firstName: profile.firstName, group: profile.group, studentProfileId: profile.id, variantNumber: profile.variantNumber }
 }
 

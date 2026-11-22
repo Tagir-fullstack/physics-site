@@ -35,7 +35,7 @@ export async function canonicalStudent(profile: typeof schema.studentProfiles.$i
   if (!profile.mergedInto) return profile
   const [target] = await db.select().from(schema.studentProfiles).where(eq(schema.studentProfiles.id, profile.mergedInto)).limit(1)
   if (!target || target.mergedInto) throw Error('Invalid student profile merge')
-  return target
+  return { ...target, clerkId: target.clerkId ?? profile.clerkId }
 }
 export async function profileForAccount(clerkId: string) {
   const [profile] = await db.select().from(schema.studentProfiles).where(eq(schema.studentProfiles.clerkId, clerkId)).limit(1)

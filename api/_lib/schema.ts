@@ -131,6 +131,19 @@ export const electrostaticsSubmissions = pgTable('electrostatics_submissions', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, t => [index('electrostatics_submissions_student_created_idx').on(t.studentId, t.createdAt, t.id), check('electrostatics_status_check', sql`${t.status} in ('submitted','accepted','revision')`)])
 
+export const capacitanceSubmissions = pgTable('capacitance_submissions', {
+  id: uuid('id').primaryKey(),
+  studentId: uuid('student_id').notNull().references(() => studentProfiles.id, { onDelete: 'cascade' }),
+  variant: jsonb('variant').notNull(),
+  notebook: jsonb('notebook').notNull(),
+  grade: jsonb('grade').notNull(),
+  status: varchar('status', { length: 16 }).notNull().default('submitted'),
+  comment: text('comment').notNull().default(''),
+  reviewVersion: integer('review_version').notNull().default(0),
+  reviewedBy: varchar('reviewed_by', { length: 128 }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [index('capacitance_student_created_idx').on(t.studentId, t.createdAt, t.id), check('capacitance_submissions_status_check', sql`${t.status} in ('submitted','accepted','revision')`)])
+
 export const oberbeckVariants = pgTable('oberbeck_variants', {
   id: uuid('id').primaryKey().defaultRandom(),
   studentId: uuid('student_id').notNull().unique().references(() => studentProfiles.id),

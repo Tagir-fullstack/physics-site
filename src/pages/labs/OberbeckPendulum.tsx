@@ -177,7 +177,7 @@ function OberbeckSimulation({ variant, variantCode, student, isPro, canMonitor, 
   const timeReadout = <div className="atwood-time-row"><span>Время: <strong>{time.toFixed(4)} с</strong></span><span>Путь: <strong>{(travel * 100).toFixed(1)} см</strong></span></div>
 
   return <main className="atwood-page oberbeck-page"><div className="atwood-container">
-    <header className="atwood-header"><div className="atwood-eyebrow">ИНТЕРАКТИВНАЯ ЛАБОРАТОРИЯ №3</div><h1>Маятник Обербека</h1></header>
+    <header className="atwood-header"><div className="atwood-eyebrow">ИНТЕРАКТИВНАЯ ЛАБОРАТОРИЯ №4</div><h1>Маятник Обербека</h1></header>
     {student && <div className="ob-student-heading"><span>{student.lastName} {student.firstName} · {student.group}</span><strong title={variantCode ? `Код работы: ${variantCode}` : undefined}>Вариант {student.variantNumber ? `№ ${student.variantNumber}` : variantCode}</strong><Link to={user ? '/account' : '/student/profile?from=oberbeck'}>Мой профиль</Link></div>}
     {custom && <p className="ob-manual-notice" role="status">Ручной режим сверки. Показаны введённые параметры; сохранённый вариант студента не изменён. Схема условная, не в масштабе.</p>}
     <section className="atwood-grid">

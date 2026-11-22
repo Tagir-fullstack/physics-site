@@ -25,7 +25,7 @@ const cookieName = (testId: TestId) => `physez_exam_${testId}`
 const uuid = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value)
 const sessionKey = (s: Session) => `${s.periodKey}-s-${s.id}`
 export const sessionDeadline = (s: Session, member: Member) => new Date(Math.min(s.endsAt.getTime() + member.extraSeconds * 1000, s.endedAt?.getTime() ?? Infinity))
-const identityHash = (student: StudentIdentity) => hash([student.lastName, student.firstName, student.group].map(v => v.trim().replace(/\s+/g, ' ').toLocaleLowerCase('ru')).join('|'))
+export const sessionIdentityHash = (student: StudentIdentity) => student.studentProfileId ? hash(`profile:${student.studentProfileId}`) : hash([student.lastName, student.firstName, student.group].map(v => v.trim().replace(/\s+/g, ' ').toLocaleLowerCase('ru')).join('|'))
 function setCookie(res: VercelResponse, testId: TestId, id: string, secret: string) {
   const cookie = `${cookieName(testId)}=${id}.${secret}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${process.env.VERCEL_ENV === 'production' ? '; Secure' : ''}`
   const previous = res.getHeader?.('Set-Cookie')
@@ -229,6 +229,7 @@ async function adminAction(body: Record<string, unknown>, testId: TestId, user: 
 const adminActions = new Set(['createSession', 'saveReveal', 'updateEntryTime', 'shortenSessionCode', 'startSession', 'endSession', 'decideParticipant', 'revokeParticipant', 'restoreParticipant', 'extendParticipant'])
 export async function handleSessionRequest(req: VercelRequest, res: VercelResponse, body: Record<string, unknown>, testId: TestId, user: ClerkUser | null, engine: Engine): Promise<boolean> {
   if (req.method !== 'GET' && req.method !== 'POST') return false
+  if(req.headers.authorization?.startsWith('Bearer ')&&!user){res.status(401).json({code:'AUTH_REFRESH_REQUIRED',error:'Сессия Google не подтверждена. Повторите вход.'});return true}
   const language: AssessmentLanguage = body.language === 'kk' || req.query.lang === 'kk' ? 'kk' : 'ru'
   const kk = language === 'kk'
   if (req.method === 'GET' && req.query.view === 'sessions') {
@@ -265,10 +266,28 @@ export async function handleSessionRequest(req: VercelRequest, res: VercelRespon
     student = await studentForWork(req, res, user, student)
     if (!student) { res.status(409).json({ error: STUDENT_RECOVERY_REQUIRED }); return true }
     if (!isAssessmentGroup(student.group)) { res.status(400).json({ error: 'Проверьте ОП в своём профиле.' }); return true }
+    // The account may have switched device or been merged with its old guest profile.
+    // Authenticate by the verified canonical profile/linked account, never by FIO.
+    const restoreOwnedParticipant=async()=>{
+      if(!student?.studentProfileId)return null
+      const [restored]=await sql`with candidate as (
+        select p.id from assessment_participants p
+        left join student_profiles source on source.id::text=p.student->>'studentProfileId'
+        where p.session_id=${s.id}::uuid and (
+          p.clerk_user_id=${user?.userId??null} or (
+            coalesce(source.merged_into,source.id)=${student.studentProfileId}::uuid
+            and (p.clerk_user_id is null or ${!!user} and exists(select 1 from student_profiles owner where owner.clerk_id=p.clerk_user_id and coalesce(owner.merged_into,owner.id)=${student.studentProfileId}::uuid))
+          ))
+        order by (p.clerk_user_id=${user?.userId??null}) desc nulls last,p.joined_at,p.id limit 1
+      ) update assessment_participants p set token_hash=${hash(secret)},clerk_user_id=${user?.userId??null} from candidate c where p.id=c.id returning p.id`
+      return restored?.id as string|undefined
+    }
+    const restored=await restoreOwnedParticipant()
+    if(restored){setCookie(res,testId,restored,secret);req.cookies={...req.cookies,[cookieName(testId)]:`${restored}.${secret}`};res.status(200).json(await entry(req,testId,user));return true}
     const [, rows] = await sql.transaction([
       sql`select id from assessment_sessions where id=${s.id}::uuid for update`,
       sql`insert into assessment_participants(id,session_id,student,identity_hash,clerk_user_id,token_hash,status)
-        select ${id}::uuid,id,${JSON.stringify(student)}::jsonb,${identityHash(student)},${user?.userId ?? null},${hash(secret)},case when now()<starts_at then 'admitted' else 'pending' end
+        select ${id}::uuid,id,${JSON.stringify(student)}::jsonb,${sessionIdentityHash(student)},${user?.userId ?? null},${hash(secret)},case when now()<starts_at then 'admitted' else 'pending' end
         from assessment_sessions where id=${s.id}::uuid and now()>=opens_at and now()<ends_at and ended_at is null
         on conflict do nothing returning id`,
     ])
@@ -277,6 +296,7 @@ export async function handleSessionRequest(req: VercelRequest, res: VercelRespon
       const [restored] = await db.update(schema.assessmentParticipants).set({ tokenHash: hash(secret) }).where(and(eq(schema.assessmentParticipants.sessionId, s.id), eq(schema.assessmentParticipants.clerkUserId, user.userId))).returning({ id: schema.assessmentParticipants.id })
       memberId = restored?.id
     }
+    if(!memberId)memberId=await restoreOwnedParticipant()??undefined
     if (!memberId) { res.status(409).json({ error: kk ? 'Кіру әлі ашылмаған, аяқталған немесе бұл қатысушы тіркелген. Бұрынғы браузерді пайдаланыңыз не оқытушыға хабарласыңыз.' : 'Вход ещё не открыт, уже закрыт или такой участник зарегистрирован. Используйте прежний браузер либо обратитесь к преподавателю.' }); return true }
     setCookie(res, testId, memberId, secret)
     req.cookies = { ...req.cookies, [cookieName(testId)]: `${memberId}.${secret}` }

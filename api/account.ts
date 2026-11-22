@@ -4,6 +4,7 @@ import { getClerkUser, hasPremiumAccess, isAdmin, isOwner } from './_lib/auth.js
 import { handleBilling } from './_lib/billing/handler.js'
 import { billingConfig } from './_lib/billing/config.js'
 import { handleEducation } from './_lib/education.js'
+import { sameRequestOrigin } from './_lib/requestSecurity.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
@@ -22,12 +23,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!isOwner(user)) return res.status(403).json({ error: 'Назначать администраторов может только владелец сайта.' })
     // Only explicit Bearer requests may mutate privileged account settings.
     if (!req.headers.authorization?.startsWith('Bearer ')) return res.status(401).json({ error: 'Обновите сессию перед изменением прав.' })
+    if (!sameRequestOrigin(req)) return res.status(403).json({ error: 'Изменять права можно только с этого сайта.' })
     let raw = req.body
     if (raw === undefined) {
       const chunks = []
-      for await (const chunk of req) chunks.push(Buffer.from(chunk))
+      let size = 0
+      for await (const chunk of req) { size += Buffer.byteLength(chunk); if (size > 8192) return res.status(413).json({ error: 'Запрос слишком большой.' }); chunks.push(Buffer.from(chunk)) }
       raw = Buffer.concat(chunks).toString('utf8')
     }
+    if (Buffer.byteLength(typeof raw === 'string' ? raw : JSON.stringify(raw ?? null)) > 8192) return res.status(413).json({ error: 'Запрос слишком большой.' })
     const body = typeof raw === 'string' ? JSON.parse(raw) : raw
     if (!body || !/^user_[A-Za-z0-9]+$/.test(body.userId || '') || !['admin', 'user'].includes(body.role)) {
       return res.status(400).json({ error: 'Укажите полный Clerk User ID и роль.' })

@@ -1,26 +1,35 @@
-import { randomBytes } from 'node:crypto'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { eq } from 'drizzle-orm'
 import { db, schema } from './_lib/db.js'
-import { bodyOf, accountOwnsProfile, currentStudent, hash, identityFrom, profileForToken, publicProfile, sameOrigin, setProfileCookie, tokenOf, PROFILE_COOKIE, linkStudentAccount } from './_lib/studentProfile.js'
+import { bodyOf, accountOwnsProfile, canonicalStudent, currentStudent, hash, identityFrom, profileForToken, publicProfile, sameOrigin, setProfileCookie, tokenOf, PROFILE_COOKIE, linkStudentAccount } from './_lib/studentProfile.js'
 import { getClerkUser, isAdmin } from './_lib/auth.js'
 import { findStudentRecovery, redeemStudentRecovery, issueStudentRecovery } from './_lib/studentRecovery.js'
 import { deleteStudent } from './_lib/deleteStudent.js'
 import { electrostaticsLab } from './_lib/electrostaticsLab.js'
+import { studentMerge } from './_lib/studentMerge.js'
+import { registerStudent } from './_lib/studentRegistration.js'
 import { clementLab } from './_lib/clementLab.js'
+import { capacitanceLab } from './_lib/capacitanceLab.js'
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('Referrer-Policy', 'no-referrer')
   try {
     if (req.query.lab === 'electrostatics') return await electrostaticsLab(req, res)
     if (req.query.lab === 'clement-desormes') return await clementLab(req, res)
+    if (req.query.lab === 'capacitance') return await capacitanceLab(req, res)
     const account = await getClerkUser(req)
+    if(req.headers.authorization?.startsWith('Bearer ')&&!account)return res.status(401).json({code:'AUTH_REFRESH_REQUIRED',error:'Сессия Google не подтверждена. Повторите вход.'})
+    if(req.method==='POST'&&!sameOrigin(req))return res.status(403).json({error:'Запрос с другого сайта запрещён.'})
+    const body=req.method==='POST'?await bodyOf(req):{}
+    // Administrative operations authenticate the operator's account; they do not
+    // depend on that operator having a healthy personal student profile.
+    if(body.action==='deleteStudent')return await deleteStudent(req,res,account,body)
+    if(body.action==='previewStudentMerge'||body.action==='mergeStudentProfiles')return await studentMerge(req,res,account,body)
+    if(req.method==='GET'&&req.query.view==='mergeCandidates')return await studentMerge(req,res,account)
     const profile = await currentStudent(req, account)
     if (req.method === 'GET') { if (profile && (await profileForToken(tokenOf(req)))?.id === profile.id) setProfileCookie(req, res, tokenOf(req)); return res.status(200).json({ profile: profile ? publicProfile(profile) : null }) }
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Запрос с другого сайта запрещён.' })
-    const body = await bodyOf(req)
-    if (body.action === 'deleteStudent') return await deleteStudent(req, res, account, body)
     if (body.action === 'issueRecovery') {
       if (!isAdmin(account)) return res.status(403).json({ error: 'Выдавать ссылки восстановления может только администратор.' })
       if (typeof body.studentId !== 'string' || !/^[a-f0-9-]{36}$/i.test(body.studentId)) return res.status(400).json({ error: 'Выберите профиль студента.' })
@@ -32,15 +41,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (body.action === 'previewRecovery' || body.action === 'redeemRecovery') {
       const recovery = await findStudentRecovery(body.token)
       if (!recovery) return res.status(410).json({ error: 'Ссылка недействительна, уже использована или срок её действия истёк. Попросите преподавателя выдать новую.' })
-      if (account && (recovery.student.clerkId && !await accountOwnsProfile(account.userId,recovery.student.id) || profile && await accountOwnsProfile(account.userId,profile.id) && profile.id !== recovery.student.id)) return res.status(409).json({ error: 'Сейчас открыт другой аккаунт. Выйдите из него и снова откройте ссылку преподавателя.' })
+      const recoveredStudent=await canonicalStudent(recovery.student)
+      if (account && (recoveredStudent.clerkId && !await accountOwnsProfile(account.userId,recoveredStudent.id) || profile && await accountOwnsProfile(account.userId,profile.id) && profile.id !== recoveredStudent.id)) return res.status(409).json({ error: 'Сейчас открыт другой аккаунт. Выйдите из него и снова откройте ссылку преподавателя.' })
       if (body.action === 'previewRecovery') {
-        const [variant] = await db.select({ code: schema.oberbeckVariants.code }).from(schema.oberbeckVariants).where(eq(schema.oberbeckVariants.studentId, recovery.student.id)).limit(1)
-        return res.status(200).json({ profile: publicProfile(recovery.student), variantCode: variant?.code ?? null, expiresAt: recovery.link.expiresAt.toISOString() })
+        const [variant] = await db.select({ code: schema.oberbeckVariants.code }).from(schema.oberbeckVariants).where(eq(schema.oberbeckVariants.studentId, recoveredStudent.id)).limit(1)
+        return res.status(200).json({ profile: publicProfile(recoveredStudent), variantCode: variant?.code ?? null, expiresAt: recovery.link.expiresAt.toISOString() })
       }
       const redeemed = await redeemStudentRecovery(body.token, account?.userId)
       if (!redeemed) return res.status(410).json({ error: 'Ссылка уже использована или недействительна. Попросите преподавателя выдать новую.' })
       setProfileCookie(req, res, redeemed.sessionToken)
-      return res.status(200).json({ profile: publicProfile(recovery.student) })
+      return res.status(200).json({ profile: publicProfile(recoveredStudent) })
     }
     if (body.action === 'linkAccount') {
       if (!profile || !account || !req.headers.authorization?.startsWith('Bearer ')) return res.status(401).json({ error: 'Сначала войдите в аккаунт и откройте свой профиль студента.' })
@@ -66,20 +76,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!identity) return res.status(400).json({ error: 'Проверьте фамилию, имя и группу.' })
     if (body.action === 'update') {
       if (!profile) return res.status(401).json({ error: 'Сначала войдите в свой профиль.' })
-      const [updated] = await db.update(schema.studentProfiles).set({ ...identity, updatedAt: new Date() }).where(eq(schema.studentProfiles.id, profile.id)).returning()
+      if(account&&!profile.clerkId&&!await linkStudentAccount(profile.id,account.userId))return res.status(409).json({error:'Профиль уже связан с другим аккаунтом.'})
+      const ownedIdentity=account&&await accountOwnsProfile(account.userId,profile.id)?{...identity,identityKey:hash(`account:${profile.clerkId??account.userId}:${identity.identityKey}`)}:identity
+      const [updated] = await db.update(schema.studentProfiles).set({ ...ownedIdentity, updatedAt: new Date() }).where(eq(schema.studentProfiles.id, profile.id)).returning()
       return res.status(200).json({ profile: publicProfile(updated) })
     }
     if (body.action !== 'create') return res.status(400).json({ error: 'Неизвестное действие.' })
-    if (profile) return res.status(200).json({ profile: publicProfile(profile) })
-    const secret = randomBytes(24).toString('base64url')
-    const [created] = await db.insert(schema.studentProfiles).values({ ...identity, clerkId: account?.userId ?? null, recoveryHash: hash(secret) }).onConflictDoNothing().returning()
-    if (!created) {
-      const existing = await currentStudent(req, account)
-      if (existing) return res.status(200).json({ profile: publicProfile(existing) })
-      return res.status(409).json({ code: 'STUDENT_RECOVERY_REQUIRED', error: 'Ваш профиль уже сохранён. Войдите в ранее связанный аккаунт Google или восстановите доступ ниже — новый профиль и новый вариант создавать не нужно.' })
-    }
-    setProfileCookie(req, res, `${created.id}.${secret}`)
-    return res.status(201).json({ profile: publicProfile(created), code: `${created.id}.${secret}` })
+    const registered=await registerStudent(req,account,identity)
+    if(!registered)return res.status(409).json({code:'STUDENT_RECOVERY_REQUIRED',error:'Профиль уже сохранён. Войдите в связанный Google-аккаунт или восстановите доступ по личному коду.'})
+    if(registered.code)setProfileCookie(req,res,registered.code)
+    return res.status(registered.created?201:200).json({profile:publicProfile(registered.profile),...(registered.code?{code:registered.code}:{})})
   } catch (error) {
     const duplicate = (e: unknown): boolean => !!e && typeof e === 'object' && ('code' in e && e.code === '23505' || 'cause' in e && duplicate(e.cause))
     return res.status(duplicate(error) ? 409 : 503).json({ error: duplicate(error) ? 'Такое ФИО и группа уже используются другим профилем.' : 'Не удалось сохранить профиль. Повторите позже.' })

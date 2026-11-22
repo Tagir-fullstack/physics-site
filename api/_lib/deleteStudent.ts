@@ -5,7 +5,12 @@ import { deleteStudentLogin, isAdmin, type ClerkUser } from './auth.js'
 import { isAccountRevoked, revokeAccount } from './accountRevocation.js'
 import { sameOrigin } from './studentProfile.js'
 
-export async function deleteStudent(req: VercelRequest, res: VercelResponse, account: ClerkUser | null, body: Record<string, unknown>) {
+const defaults={db,sql,deleteStudentLogin,isAccountRevoked,revokeAccount}
+export function createDeleteStudentHandler(deps=defaults){
+  const {db,sql,deleteStudentLogin,isAccountRevoked,revokeAccount}=deps
+  return async(req:VercelRequest,res:VercelResponse,account:ClerkUser|null,body:Record<string,unknown>)=>{
+    let stage='profile'
+    try {
   if (!isAdmin(account) || !req.headers.authorization?.startsWith('Bearer ')) return res.status(403).json({ error: 'Удалять студентов может только администратор с подтверждённой сессией.' })
   if (!sameOrigin(req)) return res.status(403).json({ error: 'Запрос с другого сайта запрещён.' })
   if (typeof body.studentId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(body.studentId)) return res.status(400).json({ error: 'Выберите студента.' })
@@ -13,12 +18,16 @@ export async function deleteStudent(req: VercelRequest, res: VercelResponse, acc
   if (student?.mergedInto) return res.status(409).json({ error: 'Профиль объединён. Откройте его основной вариант.' })
   if (!student) return res.status(404).json({ error: 'Профиль уже удалён или не найден.' })
   if (body.confirmation !== `УДАЛИТЬ ${student.variantNumber}`) return res.status(400).json({ error: 'Введите подтверждение с номером выбранного студента.' })
+  const [alias]=await db.select({id:schema.studentProfiles.id}).from(schema.studentProfiles).where(eq(schema.studentProfiles.mergedInto,student.id)).limit(1)
+  if(alias)return res.status(409).json({error:'Профиль содержит объединённые аккаунты и работы. Удаление всей истории здесь отключено.'})
   const userId = student.clerkId
   if (userId) {
     if (userId === account!.userId || isAdmin({ userId, email: '', isPremium: false })) return res.status(403).json({ error: 'Свой аккаунт и аккаунты администраторов удалять здесь нельзя.' })
-    const [education] = await db.select().from(schema.educationProfiles).where(eq(schema.educationProfiles.userId, userId)).limit(1)
-    const [user] = await db.select().from(schema.users).where(eq(schema.users.clerkId, userId)).limit(1)
+    stage='roles'
+    const [education] = await db.select({role:schema.educationProfiles.role}).from(schema.educationProfiles).where(eq(schema.educationProfiles.userId, userId)).limit(1)
+    const [user] = await db.select({role:schema.users.role}).from(schema.users).where(eq(schema.users.clerkId, userId)).limit(1)
     if (education?.role === 'teacher' || user?.role === 'teacher' || user?.role === 'admin') return res.status(403).json({ error: 'Преподавателя или администратора нельзя удалить из списка студентов.' })
+    stage='billing'
     const [billing] = await sql`select exists(select 1 from billing_orders where user_id=${userId} and status in ('created','pending','dispatching','unknown','requires_action')) as busy`
     if (billing.busy) return res.status(409).json({ error: 'Сначала дождитесь завершения текущего платежа студента.' })
     // Disable renewal before removing the login. A retry also handles an already deleted Clerk user.
@@ -41,4 +50,10 @@ export async function deleteStudent(req: VercelRequest, res: VercelResponse, acc
     sql`delete from student_profiles where id=${student.id}::uuid`,
   ]) } catch { return res.status(503).json({ error: userId ? 'Аккаунт входа удалён, но очистка данных не завершена. Повторите удаление этого же студента.' : 'Не удалось удалить профиль. Повторите позже.' }) }
   return res.status(200).json({ deletedStudentId: student.id, accountDeleted: !!userId })
+    }catch(error){
+      console.error('Student deletion check failed',{stage,code:(error as {code?:string}).code})
+      return res.status(503).json({code:'STUDENT_DELETE_CHECK_FAILED',error:stage==='billing'?'Не удалось проверить платежи перед удалением. Аккаунт и профиль сохранены. Повторите позже.':stage==='roles'?'Не удалось проверить права аккаунта перед удалением. Аккаунт и профиль сохранены. Повторите позже.':'Не удалось проверить профиль перед удалением. Повторите позже.'})
+    }
+  }
 }
+export const deleteStudent=createDeleteStudentHandler()

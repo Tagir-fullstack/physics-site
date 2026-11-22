@@ -52,7 +52,7 @@ async function jwtKeyFor(token: string) {
   if (!kid || !clerkFrontendHost) return ''
   if (cachedJwtKey?.kid === kid && cachedJwtKey.expiresAt > Date.now()) return cachedJwtKey.pem
 
-  const response = await fetch(`https://${clerkFrontendHost}/.well-known/jwks.json`)
+  const response = await fetch(`https://${clerkFrontendHost}/.well-known/jwks.json`, { redirect: 'error', signal: AbortSignal.timeout(8000) })
   if (!response.ok) throw new Error('Could not load Clerk JWKS')
   const body = await response.json() as { keys?: Array<JsonWebKey & { kid?: string; kty?: string }> }
   const jwk = body.keys?.find((key) => key.kid === kid && key.kty === 'RSA')
@@ -77,7 +77,7 @@ async function verifyClerkToken(token: string) {
     return payload
   }
   if (!CLERK_SECRET_KEY) throw new Error('Clerk verification is not configured')
-  return verifyToken(token, { secretKey: CLERK_SECRET_KEY })
+  return verifyToken(token, { secretKey: CLERK_SECRET_KEY, authorizedParties: process.env.VERCEL_ENV === 'production' ? ['https://physez.com', 'https://www.physez.com'] : undefined })
 }
 
 export type ClerkUser = {
@@ -91,7 +91,7 @@ export function isOwner(user: ClerkUser | null): boolean {
   return Boolean(user && (process.env.OWNER_USER_IDS || '').split(',').map(id => id.trim()).includes(user.userId))
 }
 
-function premiumFromMetadata(...sources: Array<Record<string, unknown> | null | undefined>) {
+export function premiumFromMetadata(...sources: Array<Record<string, unknown> | null | undefined>) {
   const metadata = Object.assign({}, ...sources.filter(Boolean)) as Record<string, unknown>
   const subscription = metadata.subscription
   const subscriptionData = subscription && typeof subscription === 'object'
@@ -99,7 +99,9 @@ function premiumFromMetadata(...sources: Array<Record<string, unknown> | null | 
     : null
   const plan = String(metadata.plan ?? subscriptionData?.plan ?? '').toLowerCase()
   const status = String(metadata.subscriptionStatus ?? subscriptionData?.status ?? 'active').toLowerCase()
-  return ['pro', 'premium', 'teacher'].includes(plan) && !['cancelled', 'expired', 'inactive'].includes(status)
+  const expiresAt = metadata.premiumUntil ?? subscriptionData?.expiresAt ?? subscriptionData?.currentPeriodEnd
+  const validPeriod = expiresAt === undefined || typeof expiresAt === 'string' && Number.isFinite(Date.parse(expiresAt)) && Date.parse(expiresAt) > Date.now()
+  return ['pro', 'premium', 'teacher'].includes(plan) && ['active', 'trial', 'trialing'].includes(status) && validPeriod
 }
 
 export async function getClerkUser(req: VercelRequest): Promise<ClerkUser | null> {
@@ -112,8 +114,8 @@ export async function getClerkUser(req: VercelRequest): Promise<ClerkUser | null
   let userId = ''
   try {
     const payload = await verifyClerkToken(token)
-    userId = payload.sub as string
-    if (!userId) return null
+    if (typeof payload.sub !== 'string' || !/^user_[A-Za-z0-9]+$/.test(payload.sub)) return null
+    userId = payload.sub
   } catch {
     return null
   }
@@ -131,7 +133,8 @@ export async function getClerkUser(req: VercelRequest): Promise<ClerkUser | null
 
   try {
     const user = await clerk.users.getUser(userId)
-    const email = user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId)?.emailAddress
+    const primaryEmail = user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId)
+    const email = primaryEmail?.verification?.status === 'verified' ? primaryEmail.emailAddress : ''
     return {
       userId,
       email: (email || '').toLowerCase(),
@@ -176,4 +179,12 @@ export async function deleteStudentLogin(userId: string, beforeDelete: () => Pro
   if (emails.some(email => isAdmin({ userId, email, isPremium: false })) || target.publicMetadata.accessRole === 'admin' || target.publicMetadata.role === 'admin' || target.publicMetadata.role === 'teacher') throw Error('Защищённый аккаунт нельзя удалить из списка студентов.')
   await beforeDelete()
   await clerk.users.deleteUser(userId)
+}
+
+/** Read-only role check before linking student identities; never delete or alter logins. */
+export async function assertStudentMergeAccount(userId:string){
+  if(isAdmin({userId,email:'',isPremium:false}))throw Error('PROTECTED')
+  if(!clerk)throw Error('Cannot verify account role')
+  const target=await clerk.users.getUser(userId)
+  if(target.publicMetadata.accessRole==='admin'||target.publicMetadata.role==='admin'||target.publicMetadata.role==='teacher'||target.emailAddresses.some(e=>isAdmin({userId,email:e.emailAddress,isPremium:false})))throw Error('PROTECTED')
 }

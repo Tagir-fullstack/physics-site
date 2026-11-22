@@ -3,7 +3,6 @@ import type { KeyboardEvent } from 'react'
 import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
-import { isEmailAdmin } from '../../lib/apiClient'
 import '../../styles/atwood.css'
 
 type Trial = {
@@ -76,7 +75,7 @@ function getAcceleration(deltaMass: number, totalMass: number, frictionFactor = 
 
 export default function AtwoodMachine() {
   const { user, isPremium, isLoading } = useAuth()
-  const isPro = isPremium || isEmailAdmin(user?.email)
+  const isPro = isPremium
   const [ringCount1, setRingCount1] = useState(0)
   const [ringCount2, setRingCount2] = useState(4)
   const [distance, setDistance] = useState(DEFAULT_DISTANCE)
@@ -213,7 +212,7 @@ export default function AtwoodMachine() {
     <motion.main className="atwood-page" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
       <div className="atwood-container">
         <header className="atwood-header">
-          <div className="atwood-eyebrow">ИНТЕРАКТИВНАЯ ЛАБОРАТОРИЯ №1</div>
+          <div className="atwood-eyebrow">ИНТЕРАКТИВНАЯ ЛАБОРАТОРИЯ №2</div>
           <h1>Машина Атвуда</h1>
         </header>
 

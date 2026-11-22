@@ -83,7 +83,7 @@ export default function UserMenu({ isOpen, onClose, onMouseEnter, onMouseLeave }
         <button className="user-menu-item" onClick={handleAccountClick}>
           Личный кабинет
         </button>
-        {canMonitor && <button className="user-menu-item" onClick={() => { onClose(); navigate('/admin/assessment-monitor'); }}>
+        {canMonitor && <button className="user-menu-item" onClick={() => { onClose(); navigate('/admin/lab-monitor'); }}>
           Мониторинг
         </button>}
         {canPreviewBasic && <button className="user-menu-item" aria-pressed={isBasicPreview} onClick={() => setBasicPreview(!isBasicPreview)}>

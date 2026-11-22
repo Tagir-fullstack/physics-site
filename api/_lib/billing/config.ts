@@ -21,7 +21,7 @@ export function billingConfig(env = process.env) {
   const ready = env.BILLING_STORAGE_READY === 'true'
   const liveApproved = env.BILLING_LIVE_APPROVED === 'true' && env.BILLING_HOSTING_APPROVED === 'true' && env.BILLING_LEGAL_APPROVED === 'true' && env.BILLING_FISCAL_APPROVED === 'true' && env.VERCEL_ENV === 'production' && billingLegalPublished()
   const enabled = mode !== 'disabled' && ready && Boolean(origin && terminal && clientId && clientSecret && /^[a-f0-9]{64}$/i.test(cryptoKey) && callbackKey.length >= 32) && (mode === 'sandbox' || liveApproved)
-  const recurringEnabled = enabled && env.BILLING_RECURRING_ENABLED === 'true' && (mode === 'sandbox' || env.BILLING_RECURRING_APPROVED === 'true')
+  const recurringEnabled = enabled && env.BILLING_RECURRING_ENABLED === 'true' && (env.BILLING_SCHEDULER_SECRET || '').length >= 32 && (mode === 'sandbox' || env.BILLING_RECURRING_APPROVED === 'true')
   return { mode, plans, origin, terminal, clientId, clientSecret, cryptoKey, callbackKey, ready, enabled, recurringEnabled,
     reason: mode === 'disabled' ? 'Приём платежей пока не запущен.' : !enabled ? 'Интеграция ещё не настроена или не согласована для запуска.' : mode === 'sandbox' ? 'Тестовый режим: только тестовые карты ePay. Реальный PRO не активируется.' : '',
     endpoints: EPAY_ENDPOINTS[mode === 'production' ? 'production' : 'sandbox'],

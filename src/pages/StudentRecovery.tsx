@@ -14,7 +14,8 @@ export default function StudentRecovery() {
   const location = useLocation()
   const navigate = useNavigate()
   const token = new URLSearchParams(location.hash.slice(1)).get('token') ?? ''
-  const returnTo = new URLSearchParams(location.search).get('from') === 'clement-desormes' ? '/labs/clement-desormes' : '/labs/oberbeck'
+  const from = new URLSearchParams(location.search).get('from')
+  const returnTo = from === 'capacitance' ? '/labs/capacitance' : from === 'clement-desormes' ? '/labs/clement-desormes' : '/labs/oberbeck'
   const [lookup, setLookup] = useState<{ token: string; accountId: string | null; preview: Preview | null; error: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [restored, setRestored] = useState<StudentProfile | null>(null)

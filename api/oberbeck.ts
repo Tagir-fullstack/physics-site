@@ -1,11 +1,17 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { desc, eq, isNull } from 'drizzle-orm'
+import { desc, eq, or, sql as drizzleSql } from 'drizzle-orm'
 import { db, schema } from './_lib/db.js'
 import { getClerkUser, isAdmin } from './_lib/auth.js'
-import { bodyOf, currentStudent, publicProfile, sameOrigin } from './_lib/studentProfile.js'
+import { bodyOf, canonicalStudent, currentStudent, publicProfile, sameOrigin } from './_lib/studentProfile.js'
 import { createOberbeckVariant, expectedOberbeckTables, variantFingerprint, type OberbeckVariant } from '../src/lib/oberbeckVariant.js'
 import { issueStudentRecovery } from './_lib/studentRecovery.js'
+async function variantForProfile(studentId:string){
+  const [row]=await db.select({variant:schema.oberbeckVariants}).from(schema.oberbeckVariants).innerJoin(schema.studentProfiles,eq(schema.oberbeckVariants.studentId,schema.studentProfiles.id))
+    .where(or(eq(schema.studentProfiles.id,studentId),eq(schema.studentProfiles.mergedInto,studentId)))
+    .orderBy(drizzleSql`case when ${schema.oberbeckVariants.studentId}=${studentId}::uuid then 0 else 1 end`,desc(schema.oberbeckVariants.createdAt)).limit(1)
+  return row?.variant
+}
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('Referrer-Policy', 'no-referrer')
@@ -25,9 +31,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!isAdmin(await getClerkUser(req))) return res.status(403).json({ error: 'Загружать варианты студентов может только администратор.' })
       const number = Number(req.query.number)
       if (!Number.isSafeInteger(number) || number < 1) return res.status(400).json({ error: 'Введите целый положительный номер варианта.' })
-      const [row] = await db.select({ parameters: schema.oberbeckVariants.parameters }).from(schema.oberbeckVariants).innerJoin(schema.studentProfiles, eq(schema.oberbeckVariants.studentId, schema.studentProfiles.id)).where(eq(schema.studentProfiles.variantNumber, number)).limit(1)
-      if (!row) return res.status(404).json({ error: 'У этого номера ещё нет варианта Обербека.' })
-      return res.status(200).json({ parameters: row.parameters })
+      const [source]=await db.select().from(schema.studentProfiles).where(eq(schema.studentProfiles.variantNumber,number)).limit(1)
+      const variant=source?await variantForProfile((await canonicalStudent(source)).id):null
+      if(!variant)return res.status(404).json({error:'У этого номера ещё нет варианта Обербека.'})
+      return res.status(200).json({parameters:variant.parameters})
     }
     if (req.method === 'GET' && ['list', 'expected'].includes(String(req.query.view))) {
       if (!isAdmin(await getClerkUser(req))) return res.status(403).json({ error: 'Доступ к вариантам разрешён только администратору.' })
@@ -37,14 +44,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (!id) return res.status(400).json({ error: 'Не указан вариант.' })
         const [row] = await query.where(eq(schema.oberbeckVariants.id, id)).limit(1)
         if (!row) return res.status(404).json({ error: 'Вариант не найден.' })
-        return res.status(200).json({ id: row.variant.id, code: row.variant.code, student: publicProfile(row.student), parameters: row.variant.parameters, expected: expectedOberbeckTables(row.variant.parameters as OberbeckVariant) })
+        return res.status(200).json({ id: row.variant.id, code: row.variant.code, student: publicProfile(await canonicalStudent(row.student)), parameters: row.variant.parameters, expected: expectedOberbeckTables(row.variant.parameters as OberbeckVariant) })
       }
-      const rows = await query.where(isNull(schema.studentProfiles.mergedInto)).orderBy(desc(schema.oberbeckVariants.createdAt))
-      return res.status(200).json({ variants: rows.map(r => ({ id: r.variant.id, code: r.variant.code, student: publicProfile(r.student), parameters: r.variant.parameters, createdAt: r.variant.createdAt })) })
+      const rows=await query.orderBy(desc(schema.oberbeckVariants.createdAt))
+      const variants=new Map<string,{id:string;code:string;student:ReturnType<typeof publicProfile>;parameters:unknown;createdAt:Date;primary:boolean}>()
+      for(const row of rows){
+        const student=await canonicalStudent(row.student),primary=row.variant.studentId===student.id
+        if(!variants.has(student.id)||primary)variants.set(student.id,{id:row.variant.id,code:row.variant.code,student:publicProfile(student),parameters:row.variant.parameters,createdAt:row.variant.createdAt,primary})
+      }
+      return res.status(200).json({variants:[...variants.values()].map(({primary,...row})=>{void primary;return row})})
     }
     const profile = await currentStudent(req)
     if (!profile) return res.status(401).json({ error: 'Укажите ФИО и группу перед началом лабораторной.' })
-    const find = async () => (await db.select().from(schema.oberbeckVariants).where(eq(schema.oberbeckVariants.studentId, profile.id)).limit(1))[0]
+    const find = () => variantForProfile(profile.id)
     let variant = await find()
     if (req.method === 'POST') {
       if (!sameOrigin(req)) return res.status(403).json({ error: 'Запрос с другого сайта запрещён.' })

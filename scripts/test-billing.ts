@@ -11,8 +11,9 @@ const previous = { ...process.env }
 try {
   for (const name of Object.keys(process.env)) if (name.startsWith('BILLING_') || name.startsWith('EPAY_')) delete process.env[name]
   assert.equal(billingConfig().enabled, false)
-  const sandbox = { BILLING_MODE: 'sandbox', BILLING_STORAGE_READY: 'true', BILLING_CARD_KEY: '11'.repeat(32), BILLING_CALLBACK_KEY: 'c'.repeat(48), EPAY_TEST_CLIENT_ID: 'fixture-client', EPAY_TEST_CLIENT_SECRET: 'fixture-secret', EPAY_TEST_TERMINAL_ID: 'fixture-terminal', EPAY_TEST_MONTH_PRICE_KZT: '100', BILLING_RECURRING_ENABLED: 'true' }
+  const sandbox = { BILLING_MODE: 'sandbox', BILLING_STORAGE_READY: 'true', BILLING_CARD_KEY: '11'.repeat(32), BILLING_CALLBACK_KEY: 'c'.repeat(48), EPAY_TEST_CLIENT_ID: 'fixture-client', EPAY_TEST_CLIENT_SECRET: 'fixture-secret', EPAY_TEST_TERMINAL_ID: 'fixture-terminal', EPAY_TEST_MONTH_PRICE_KZT: '100', BILLING_RECURRING_ENABLED: 'true', BILLING_SCHEDULER_SECRET: 'j'.repeat(48) }
   assert.equal(billingConfig(sandbox).enabled, true)
+  assert.equal(billingConfig({ ...sandbox, BILLING_SCHEDULER_SECRET: '' }).recurringEnabled, false, 'Recurring requires an authenticated worker')
   for (const key of ['BILLING_STORAGE_READY', 'BILLING_CARD_KEY', 'BILLING_CALLBACK_KEY', 'EPAY_TEST_CLIENT_SECRET']) assert.equal(billingConfig({ ...sandbox, [key]: '' }).enabled, false)
   assert.equal(billingConfig({ ...sandbox, EPAY_PUBLIC_ORIGIN: 'http://evil.example' }).enabled, false)
   assert.equal(billingConfig({ ...sandbox, EPAY_TEST_MONTH_PRICE_KZT: '1.5' }).plans[0].amountMinor, null)

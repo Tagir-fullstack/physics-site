@@ -194,21 +194,6 @@
 .monitor-page--narrow .monitor-header { flex-wrap: wrap; gap: .6rem; }
 .monitor-page--narrow .monitor-header-actions { margin-left: auto; }
 .monitor-page--narrow .monitor-header h1 { font-size: 1.8rem; }
-.monitor-page--oberbeck .monitor-toolbar { flex-wrap: wrap; font-size: .85rem; }
-.monitor-page--oberbeck .ob-variant-actions { gap: .35rem; }
-.ob-variants-panel .monitor-table { min-width: 1000px; table-layout: fixed; }
-.ob-variants-panel .monitor-toolbar { flex-wrap: wrap; }
-.ob-variants-panel .monitor-table-tools { flex-wrap: wrap; }
-.ob-variants-panel .monitor-table :is(th, td) { padding: .3rem .4rem; overflow-wrap: anywhere; }
-.ob-variants-panel .monitor-table th:first-child { width: 24%; }
-.ob-variants-panel .monitor-table th:nth-child(2) { width: 8%; }
-.ob-variants-panel .monitor-table th:nth-child(3) { width: 15%; }
-.ob-variants-panel .monitor-table th:nth-child(4) { width: 6%; }
-.ob-variants-panel .monitor-table th:nth-child(5) { width: 12%; }
-.ob-variants-panel .monitor-table th:nth-child(6) { width: 20%; white-space: normal; }
-.ob-variants-panel .monitor-table th:last-child { width: 15%; }
-.ob-variants-panel .monitor-table td:first-child { min-width: 0; max-width: none; }
-.ob-variants-panel .monitor-table td:last-child { white-space: normal; }
 .monitor-page--compact .monitor-header { flex-wrap: wrap; gap: .6rem; }
 .monitor-page--compact .monitor-header-actions { margin-left: auto; }
 .monitor-page--compact .monitor-header h1 { font-size: 1.8rem; }
@@ -339,7 +324,7 @@
 .teacher-review { padding:24px 0; border-bottom:1px solid var(--monitor-line,#343434); display:grid; gap:12px; }
 .teacher-review input { display:block; width:100%; box-sizing:border-box; margin-top:8px; padding:10px; border:1px solid #555; border-radius:8px; background:transparent; color:inherit; font:inherit; }
 .student-delete-button { color:#fc6255 !important; }
-.student-delete-dialog { width:min(540px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; box-sizing:border-box; padding:24px; border:1px solid var(--border-color,#444); border-radius:16px; background:var(--card-bg,#181818); color:var(--text-color,#eee); white-space:normal; }
+.student-delete-dialog { position:fixed; inset:0; margin:auto; height:fit-content; width:min(540px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; box-sizing:border-box; padding:24px; border:1px solid var(--border-color,#444); border-radius:16px; background:var(--card-bg,#181818); color:var(--text-color,#eee); white-space:normal; }
 .student-delete-dialog::backdrop { background:rgb(0 0 0 / 65%); }
 .student-delete-dialog p { line-height:1.5; }
 .student-delete-dialog label { display:grid; gap:8px; }
@@ -355,11 +340,11 @@
 .monitor-page--variants .monitor-table-tools { align-items: flex-end; gap: .75rem; }
 .monitor-page--variants .monitor-toolbar :is(input, select) { box-sizing: border-box; height: 36px; margin: 0; padding: .35rem .65rem; font: inherit; font-size: .85rem; }
 .monitor-page--variants .monitor-table-tools > span { align-self: center; padding-top: 1.25rem; }
-.monitor-page--variants .monitor-table { min-width: 560px; }
-.monitor-page--variants .monitor-table th:first-child { width: 48%; }
-.monitor-page--variants .monitor-table th:nth-child(2) { width: 15%; }
-.monitor-page--variants .monitor-table th:nth-child(3) { width: 15%; }
-.monitor-page--variants .monitor-table :is(th, td) { padding: .2rem .6rem; }
+.monitor-page--variants .monitor-panel > .monitor-table-scroll > .monitor-table { min-width: 560px; }
+.monitor-page--variants .monitor-panel > .monitor-table-scroll > .monitor-table th:first-child { width: 48%; }
+.monitor-page--variants .monitor-panel > .monitor-table-scroll > .monitor-table th:nth-child(2) { width: 15%; }
+.monitor-page--variants .monitor-panel > .monitor-table-scroll > .monitor-table th:nth-child(3) { width: 15%; }
+.monitor-page--variants .monitor-panel > .monitor-table-scroll > .monitor-table :is(th, td) { padding: .2rem .6rem; }
 .monitor-page--variants .monitor-icon-actions { display: flex; align-items: center; gap: .5rem; }
 .monitor-page .monitor-icon-action { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 32px; width: 32px; height: 32px; box-sizing: border-box; padding: 0; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--monitor-tint, #70acf0); cursor: pointer; text-decoration: none; }
 .monitor-page .monitor-icon-action.student-delete-button { color: #fc6255; }
@@ -376,3 +361,66 @@
   .monitor-page--variants .monitor-table-tools { flex-wrap: wrap; }
   .monitor-page--variants .monitor-table-tools > span { padding-top: 0; }
 }
+
+/* Compact sibling catalogs; content may grow naturally on small screens. */
+.monitor-page.monitor-directory { min-height:100svh; box-sizing:border-box; }
+.monitor-directory-nav { display:flex; gap:.5rem; margin-bottom:1rem; }
+.monitor-directory-nav a { padding:.45rem .8rem; border:1px solid #383838; border-radius:6px; color:inherit; text-decoration:none; }
+.monitor-directory-nav a.active { color:var(--monitor-accent,#79afea); border-color:currentColor; }
+.monitor-directory .monitor-toolbar { flex-wrap:wrap; align-items:flex-end; margin-bottom:.5rem; }
+.monitor-directory .monitor-search { flex:1 1 320px; max-width:540px; display:grid; gap:.3rem; }
+.monitor-directory .monitor-toolbar > span { color:#929292; padding-bottom:.45rem; }
+.monitor-directory-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; align-items:stretch; }
+.monitor-directory-grid .monitor-test-card { display:flex; flex-direction:column; min-width:0; padding:1rem; }
+.monitor-directory-grid :is(h2,h3) { font-family:'CCUltimatum',Arial,sans-serif; font-size:1.4rem; line-height:1.25; margin:.6rem 0; }
+.monitor-directory-grid p { color:#929292; font-size:.9rem; margin:0 0 1rem; min-height:2.8em; }
+.monitor-directory-grid .monitor-export { text-align:center; }
+.monitor-directory-periods { margin-top:.8rem; font-size:.85rem; }
+.monitor-directory-periods summary { cursor:pointer; padding:.3rem 0; }
+.monitor-directory-periods .monitor-period-list a { flex-wrap:wrap; gap:.4rem; }
+.monitor-directory .es-monitor-search-field { position:relative; }
+.monitor-directory input { padding-right:2.5rem; }
+.monitor-directory input::-webkit-search-cancel-button { display:none; }
+.monitor-directory-clear { position:absolute; right:0; top:0; bottom:0; width:2.3rem; border:0; background:transparent; color:inherit; cursor:pointer; font:inherit; }
+.monitor-directory :is(a,button):focus-visible { outline:2px solid var(--monitor-accent,#79afea); outline-offset:3px; }
+.a11y-light-theme .monitor-directory-nav a { border-color:#cfd4da; }
+.a11y-light-theme .monitor-directory-grid p,.a11y-light-theme .monitor-directory .monitor-toolbar > span { color:#657080; }
+@media(max-width:800px) { .monitor-directory-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:560px) { .monitor-directory-grid { grid-template-columns:minmax(0,1fr); } .monitor-directory-grid p { min-height:0; } }
+
+.monitor-directory-grid > .monitor-test-card > .monitor-export { margin-top:auto; }
+.monitor-directory .monitor-directory-nav a:hover { border-color:var(--monitor-accent,#79afea); }
+.monitor-page--variants .es-variant-filter input { border:1px solid #343434; border-radius:6px; background:#111; color:inherit; padding-right:2rem; }
+.a11y-light-theme .monitor-page--variants .es-variant-filter input { background:#fff; border-color:#cfd4da; color:#333; }
+
+/* Canonical laboratory-monitor filter controls, shared by every variants list. */
+.lab-monitor-search-field { position:relative; min-width:0; }
+.monitor-page .lab-monitor-search-field input { width:100%; min-width:0; padding-right:2rem; border:1px solid #343434; border-radius:6px; background:#111; color:inherit; }
+.lab-monitor-search-field input::-webkit-search-cancel-button { display:none; }
+.lab-monitor-search-field > button { position:absolute; right:3px; top:50%; transform:translateY(-50%); min-width:30px; min-height:30px; padding:0; border:0; background:transparent; color:inherit; font:20px Arial,sans-serif; cursor:pointer; }
+.lab-monitor-variant-filter { width:150px; max-width:100%; }
+.lab-monitor-toolbar :is(button,input,select):focus-visible { outline:2px solid var(--monitor-accent,#4a90e2) !important; outline-offset:2px; }
+.monitor-page--variants .monitor-student-link { font:inherit; font-weight:normal; }
+.a11y-light-theme .monitor-page .lab-monitor-search-field input { background:#fff; border-color:#cfd4da; color:#333; }
+
+.monitor-directory-section { margin-top:1rem; }
+.monitor-directory-section > h2 { font-family:'CCUltimatum',Arial,sans-serif; font-size:1.25rem; margin:0 0 .65rem; }
+.monitor-directory-section--assessments { --monitor-accent:var(--assessment-accent); --monitor-tint:var(--assessment-tint); }
+.monitor-directory .monitor-directory-section .monitor-test-card { padding:.85rem 1rem; }
+.monitor-directory .monitor-directory-grid p { min-height:0; margin-bottom:.75rem; }
+
+.student-merge-dialog { position:fixed; inset:0; margin:auto; height:fit-content; width:min(820px,calc(100vw - 32px)); box-sizing:border-box; max-height:calc(100dvh - 32px); overflow:auto; padding:1rem; border:1px solid #555; border-radius:10px; background:#171717; color:#eee; font:inherit; }
+.student-merge-dialog::backdrop { background:rgb(0 0 0 / 65%); }
+.student-merge-dialog > header { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
+.student-merge-dialog h2 { margin:0; font-family:'CCUltimatum',Arial,sans-serif; font-size:1.3rem; }
+.student-merge-dialog > label { display:grid; gap:.35rem; margin:.7rem 0; }
+.student-merge-dialog label > input:not([type=checkbox]),.student-merge-dialog input[type=search] { width:100%; min-width:0; box-sizing:border-box; padding:.5rem .65rem; border:1px solid #7776; border-radius:6px; background:transparent; color:inherit; font:inherit; }
+.student-merge-dialog > p,.student-merge-dialog li { font-size:.85rem; }
+.student-merge-dialog .student-merge-check { display:flex; align-items:center; }
+.student-merge-dialog .monitor-table { min-width:560px; }
+.student-merge-dialog .monitor-table small { display:block; color:#999; font-size:.7rem; }
+.student-merge-dialog .monitor-table-scroll { margin:.75rem 0; max-height:40dvh; }
+.student-merge-dialog input[type=checkbox],.student-merge-dialog input[type=radio] { width:18px; height:18px; accent-color:#4a90e2; }
+.student-merge-dialog .monitor-export:disabled { opacity:.45; cursor:default; }
+.student-merge-notice { font-size:.75rem; }
+.a11y-light-theme .student-merge-dialog { background:#fff; color:#222; border-color:#cfd4da; }

@@ -1,11 +1,21 @@
 import '../styles/lab-illustration.css'
 
-type Lab = 'atwood' | 'ball-collision' | 'oberbeck' | 'clement-desormes' | 'electrostatics'
-const titles: Record<Lab, string> = { electrostatics: 'Проводящая пластина, электроды и измерительный зонд', atwood: 'Машина Атвуда: блок, два груза и стойка', 'ball-collision': 'Подвешенные шары и две угловые шкалы', oberbeck: 'Маятник Обербека: крестовина, шкив и подвешенный груз', 'clement-desormes': 'Баллон, компрессор, краны К и К₀ и водяной манометр' }
+type Lab = 'atwood' | 'ball-collision' | 'oberbeck' | 'clement-desormes' | 'electrostatics' | 'capacitance'
+const titles: Record<Lab, string> = { capacitance: 'Конденсатор, переключатель и интегратор тока', electrostatics: 'Проводящая пластина, электроды и измерительный зонд', atwood: 'Машина Атвуда: блок, два груза и стойка', 'ball-collision': 'Подвешенные шары и две угловые шкалы', oberbeck: 'Маятник Обербека: крестовина, шкив и подвешенный груз', 'clement-desormes': 'Баллон, компрессор, краны К и К₀ и водяной манометр' }
 
 export default function LabIllustration({ id, ballColor = 'red' }: { id: Lab; ballColor?: 'blue' | 'red' }) {
   return <svg className="labs-illustration" viewBox={id === 'clement-desormes' ? '35 35 690 485' : '0 0 360 240'} role="img" aria-label={titles[id]} fill="none">
-    {id === 'electrostatics' ? <>
+    {id === 'capacitance' ? <>
+      <g stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+        <rect x="30" y="25" width="120" height="65" rx="6"/><rect x="210" y="25" width="120" height="65" rx="6"/>
+        <path d="M50 75A40 40 0 0 1 130 75M230 75A40 40 0 0 1 310 75" opacity=".5"/>
+        <path d="M90 78L112 48M270 78L245 48" stroke="#4b9cdf"/>
+        <path d="M60 145V115H170M190 115H290V150M180 130V170H60V185H290V170"/>
+        <path d="M180 130L168 116M60 145V155M50 150H70M50 165H70"/>
+        <path d="M120 170H150M150 152V188M164 152V188M164 170H210" stroke="#4b9cdf"/>
+        <rect x="245" y="150" width="70" height="35" rx="4"/>
+      </g><g fill="currentColor" fontSize="13" textAnchor="middle"><text x="90" y="45">V₁</text><text x="270" y="45">V₂</text><text x="157" y="213">C = q / U</text></g>
+    </> : id === 'electrostatics' ? <>
       <rect x="76" y="18" width="208" height="205" rx="8" stroke="currentColor" opacity=".5"/>
       {Array.from({length: 10}, (_, i) => <path key={i} d={`M${90+i*20} 30V210M88 ${30+i*20}H272`} stroke="currentColor" opacity=".12"/>)}
       {[60,85,110,135,160].map((y, i) => <path key={y} d={`M95 ${y}Q180 ${y+15-i*5} 265 ${y}`} stroke="currentColor" strokeDasharray="4 4" opacity=".65"/>)}

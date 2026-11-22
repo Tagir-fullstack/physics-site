@@ -2,7 +2,7 @@ export type BillingPlan = { id: string; name: string; months: number; amountMino
 export type BillingSummary = {
   mode: 'disabled' | 'sandbox' | 'production'; enabled: boolean; recurringEnabled: boolean; reason: string;
   plans: BillingPlan[]; legalVersion: string; subscription: { active: boolean; paidThrough: string | null; autoRenew: boolean; planId: string | null; hasCard: boolean } | null;
-  orders: Array<{ id: string; invoice: string; planId: string; amountMinor: number; status: string; createdAt: string; recurring: boolean }>;
+  orders: Array<{ id: string; invoice: string; planId: string; amountMinor: number; status: string; createdAt: string; recurring: boolean; canResume?: boolean }>;
 }
 export function addBillingMonths(date: Date, months: number): Date {
   if (!Number.isInteger(months) || months < 1 || months > 12 || !Number.isFinite(date.getTime())) throw Error('Invalid billing period')

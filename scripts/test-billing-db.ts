@@ -23,7 +23,7 @@ async function psql(input: string): Promise<string> {
 type Query = { statement: string; then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) => Promise<unknown> }
 const literal = (v: unknown) => v === null || v === undefined ? 'NULL' : typeof v === 'boolean' ? String(v) : typeof v === 'number' ? String(v) : `'${String(v).replaceAll("'", "''")}'`
 function outputQuery(q: string) {
-  if (/^\s*select/i.test(q)) return `select coalesce(jsonb_agg(t),'[]') from (${q}) t;`
+  if (/^\s*(select|\()/i.test(q)) return `select coalesce(jsonb_agg(t),'[]') from (${q}) t;`
   if (!/^\s*with/i.test(q) && /\breturning\b/i.test(q)) return `with t as (${q}) select coalesce(jsonb_agg(t),'[]') from t;`
   return `${q}; select '[]';`
 }
@@ -43,7 +43,7 @@ await psql(`create schema ${namespace};`)
 try {
   const migration = await readFile(new URL('./sql/billing-epay.sql', import.meta.url), 'utf8')
   await psql(`set search_path to ${namespace};\n${migration}`)
-  Object.assign(process.env, { BILLING_MODE: 'sandbox', BILLING_STORAGE_READY: 'true', BILLING_CARD_KEY: '22'.repeat(32), BILLING_CALLBACK_KEY: 'k'.repeat(48), EPAY_TEST_CLIENT_ID: 'fixture', EPAY_TEST_CLIENT_SECRET: 'fixture', EPAY_TEST_TERMINAL_ID: 'test-terminal', BILLING_RECURRING_ENABLED: 'true' })
+  Object.assign(process.env, { BILLING_MODE: 'sandbox', BILLING_STORAGE_READY: 'true', BILLING_CARD_KEY: '22'.repeat(32), BILLING_CALLBACK_KEY: 'k'.repeat(48), EPAY_TEST_CLIENT_ID: 'fixture', EPAY_TEST_CLIENT_SECRET: 'fixture', EPAY_TEST_TERMINAL_ID: 'test-terminal', BILLING_RECURRING_ENABLED: 'true', BILLING_SCHEDULER_SECRET: 'j'.repeat(48) })
   const plan = { id: 'pro-month', name: 'Fixture', months: 1, amountMinor: 10000, currency: 'KZT' as const }
   const user = 'user_fixture'
   const key = randomUUID()
@@ -65,7 +65,7 @@ try {
   assert.equal((await store.billingSummary(user)).subscription?.paidThrough, end)
   await psql(`set search_path to ${namespace}; update billing_subscriptions set paid_through=now()-interval '1 second';`)
   const renewals = await Promise.all([store.claimRenewal(user), store.claimRenewal(user)])
-  assert.equal(renewals.filter(Boolean).length, 1)
+  assert.equal(new Set(renewals.filter(Boolean).map(o => o!.id)).size, 1)
   const renewal = renewals.find(Boolean)!
   const dispatched = await Promise.all([store.dispatchRenewal(renewal), store.dispatchRenewal(renewal)])
   assert.equal(dispatched.filter(Boolean).length, 1)
@@ -109,6 +109,49 @@ try {
   process.env.BILLING_MODE = 'production'
   await store.applyBankPayment(live, { id: 'fixture-transaction-production', state: 'REFUND', cardId: null })
   assert.equal(await store.billingHasPremium(user), false)
+  const abandoned = await store.createOrder('audit_abandoned', plan, false, randomUUID())
+  await store.checkoutReady(abandoned.id)
+  await psql(`set search_path to ${namespace}; update billing_orders set created_at=now()-interval '7 days',updated_at=now()-interval '7 days' where id='${abandoned.id}';`)
+  await assert.rejects(store.createOrder('audit_abandoned', plan, false, randomUUID()), /PENDING_ORDER/)
+  const reopened = await Promise.all([store.checkoutReady(abandoned.id, true), store.checkoutReady(abandoned.id, true)])
+  assert.equal(reopened.filter(Boolean).length, 1, 'One resumption lease, even after abandonment')
+  assert.equal((await store.findOrder(abandoned.id))?.invoice, abandoned.invoice, 'Resume keeps the same invoice')
+  await store.rejectUnpaidOrder(abandoned)
+  assert.equal((await store.findOrder(abandoned.id))?.status, 'failed')
+  assert(await store.createOrder('audit_abandoned', plan, false, randomUUID()), 'Confirmed rejection releases checkout')
+
+  const stalled = await store.createOrder('audit_stalled', plan, true, randomUUID())
+  const ready = await store.createOrder('audit_ready', plan, true, randomUUID())
+  await store.applyBankPayment(stalled, { id: 'audit-stalled-paid', state: 'CHARGE', cardId: 'audit-card-stalled' })
+  await store.applyBankPayment(ready, { id: 'audit-ready-paid', state: 'CHARGE', cardId: 'audit-card-ready' })
+  await psql(`set search_path to ${namespace}; update billing_subscriptions set auto_renew=false where user_id not in ('audit_stalled','audit_ready'); update billing_subscriptions set paid_through=now()-interval '2 days' where user_id='audit_stalled'; update billing_subscriptions set paid_through=now()-interval '1 day' where user_id='audit_ready';`)
+  const stalledRenewal = (await store.claimRenewal('audit_stalled'))!
+  assert.equal((await store.claimRenewal('audit_stalled'))?.id, stalledRenewal.id, 'Recover crash before dispatch')
+  await store.dispatchRenewal(stalledRenewal)
+  await store.markDispatch(stalledRenewal.id, 'requires_action')
+  assert.equal((await store.dueSubscriptions('production'))[0]?.user_id, 'audit_ready', '3DS does not block another user')
+  const readyRenewal = (await store.claimRenewal('audit_ready'))!
+  const dispatches = await Promise.all([store.dispatchRenewal(readyRenewal), store.dispatchRenewal(readyRenewal)])
+  assert.equal(dispatches.filter(Boolean).length, 1)
+  assert.equal((await store.dueSubscriptions('production')).length, 0, 'Dispatched orders are never recharged')
+  const checks = await store.pendingOrders('production')
+  assert(checks.some(o => o.status === 'paid'), 'Refund checks cannot be starved by unresolved orders')
+
+  const oldRefund = await store.createOrder('audit_refund', plan, true, randomUUID())
+  await store.applyBankPayment(oldRefund, { id: 'audit-old-refund', state: 'CHARGE', cardId: 'audit-card-refund' })
+  await store.applyBankPayment(oldRefund, { id: 'audit-old-refund', state: 'REFUND', cardId: null })
+  const newer = await store.createOrder('audit_refund', plan, true, randomUUID())
+  await store.applyBankPayment(newer, { id: 'audit-newer-paid', state: 'CHARGE', cardId: 'audit-card-refund' })
+  await store.applyBankPayment(oldRefund, { id: 'audit-old-refund', state: 'REFUND', cardId: null })
+  assert.equal((await store.billingSummary('audit_refund')).subscription?.autoRenew, true, 'Old refund replay cannot cancel a new subscription')
+  await store.rejectUnpaidOrder(newer)
+  assert.equal(await store.billingHasPremium('audit_refund'), true, 'A stale rejection cannot revoke a settled charge')
+  const missed = await store.createOrder('audit_missed_charge', plan, false, randomUUID())
+  await store.checkoutReady(missed.id)
+  await store.applyBankPayment(missed, { id: 'audit-missed-refund', state: 'REFUND', cardId: null })
+  assert.equal((await store.findOrder(missed.id))?.status, 'refunded', 'Refund settles a missed CHARGE without granting access')
+  assert.equal(await store.billingHasPremium('audit_missed_charge'), false)
+  console.log('PASS: checkout resumption without a new invoice; renewal recovery/fairness; refund fairness/replay; missing CHARGE and stale rejection')
   console.log('PASS: real local PostgreSQL migration; concurrent checkout/idempotency; CHARGE-only grant; duplicate callbacks; sandbox isolation; once-per-cycle renewal/dispatch; timeout reconciliation; cancellation vs late callback; refund revocation; owner isolation; cancellation while billing disabled')
 } finally {
   await psql(`drop schema ${namespace} cascade;`)

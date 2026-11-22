@@ -71,6 +71,8 @@ const ElectrostaticsMonitor = lazy(() => import('./pages/ElectrostaticsMonitor')
 const Electrostatics = lazy(() => import('./pages/labs/Electrostatics'));
 const ClementDesormes = lazy(() => import('./pages/labs/ClementDesormes'));
 const ClementVariants = lazy(() => import('./pages/ClementVariants'));
+const Capacitance = lazy(() => import('./pages/labs/Capacitance'));
+const CapacitanceMonitor = lazy(() => import('./pages/CapacitanceMonitor'));
 const BallCollision = lazy(() => import('./pages/labs/BallCollision'));
 const MechanicsAssessment = lazy(() => import('./pages/MechanicsAssessment'));
 const AssessmentIndex = lazy(() => import('./pages/AssessmentIndex'));
@@ -174,12 +176,16 @@ function App() {
                   <Route path="/labs/electrostatics" element={<LabAccessGate><Electrostatics /></LabAccessGate>} />
                   <Route path="/labs/clement-desormes" element={<LabAccessGate><ClementDesormes /></LabAccessGate>} />
                   <Route path="/admin/clement-variants" element={<ClementVariants />} />
+                  <Route path="/labs/capacitance" element={<LabAccessGate><Capacitance /></LabAccessGate>} />
+                  <Route path="/admin/capacitance-monitor" element={<CapacitanceMonitor />} />
+                  <Route path="/teacher/capacitance-monitor" element={<CapacitanceMonitor />} />
                   <Route path="/admin/oberbeck-variants" element={<OberbeckVariants />} />
                   <Route path="/labs/ball-collision" element={<LabAccessGate><BallCollision /></LabAccessGate>} />
                   <Route path="/assessment/mechanics" element={<MechanicsAssessment />} />
                   <Route path="/assessment" element={<AssessmentIndex />} />
                   <Route path="/assessment/molecular" element={<MechanicsAssessment key="molecular" assessment="molecular" />} />
                   <Route path="/assessment/midterm" element={<MechanicsAssessment key="midterm" assessment="midterm" />} />
+                  <Route path="/admin/lab-monitor" element={<AssessmentMonitorIndex />} />
                   <Route path="/admin/assessment-monitor" element={<AssessmentMonitorIndex />} />
                   <Route path="/admin/assessment-monitor/:testId" element={<AssessmentMonitor />} />
 
