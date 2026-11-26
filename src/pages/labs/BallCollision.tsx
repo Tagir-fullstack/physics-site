@@ -1,3 +1,5 @@
+import {useLabVariantOverride} from '../../components/LabVariantBoundary'
+import {COLLISION_DEFAULTS} from '../../lib/labVariantEditing'
 import LabPageHeader from '../../components/LabPageHeader'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
@@ -97,16 +99,18 @@ function replaceZeroOnDigit(event: KeyboardEvent<HTMLInputElement>, replace: (va
   replace(event.key)
 }
 export default function BallCollision() {
+  const assigned=useLabVariantOverride()
+  const initial=assigned?.parameters as typeof COLLISION_DEFAULTS|null ?? COLLISION_DEFAULTS
   const { user, isPremium, isLoading } = useAuth()
   const isPro = isPremium
   const [mode, setMode] = useState<CollisionMode>('elastic')
-  const [mass1Input, setMass1Input] = useState('123.5')
-  const [mass2Input, setMass2Input] = useState('123.5')
-  const [lengthInput, setLengthInput] = useState('370')
-  const [angle, setAngle] = useState(10)
+  const [mass1Input, setMass1Input] = useState(String(initial.mass1))
+  const [mass2Input, setMass2Input] = useState(String(initial.mass2))
+  const [lengthInput, setLengthInput] = useState(String(initial.length))
+  const [angle, setAngle] = useState(initial.angle)
   const [realistic, setRealistic] = useState(true)
-  const [restitution, setRestitution] = useState(.94)
-  const [damping, setDamping] = useState(.4)
+  const [restitution, setRestitution] = useState(initial.restitution)
+  const [damping, setDamping] = useState(initial.damping)
   const [errors, setErrors] = useState(true)
   const [slowMotion, setSlowMotion] = useState(false)
   const [running, setRunning] = useState(false)
@@ -199,8 +203,8 @@ export default function BallCollision() {
   }
   const changeMode = (nextMode: CollisionMode) => {
     setMode(nextMode)
-    setMass1Input('123.5')
-    setMass2Input(nextMode === 'inelastic' ? '20' : '123.5')
+    setMass1Input(String(initial.mass1))
+    setMass2Input(assigned?String(initial.mass2):nextMode === 'inelastic' ? '20' : '123.5')
     reset()
   }
   const start = (restart = false) => {

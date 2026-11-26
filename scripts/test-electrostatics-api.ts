@@ -14,6 +14,7 @@ let listSort: unknown[]=[]
 const notebook=emptyElectroNotebook();notebook.conclusion='Плотность линий выше в сильном поле.'
 const variant=electroVariant(24),work={id,studentId,variant,notebook,status:'submitted' as const,comment:'',createdAt:new Date().toISOString(),reviewedAt:null,reviewVersion:0,progress:electroProgress(notebook,variant)}
 const handler=createElectrostaticsHandler({
+  assigned:async(_lab,_id,fallback)=>fallback,
   account:async()=>account,profile:async()=>student,
   scope:async user=>user?.accessRole==='admin'?{teacherId:null,reviewerId:user.userId}:user?.userId==='verified-teacher'&&user.isPremium?{teacherId:user.userId,reviewerId:user.userId}:null,
   store:{expectedStudent:async()=>({id:studentId,variantNumber:24,lastName:'Тестовый',firstName:'Студент',group:'B062'}),mine:async()=>work,save:async()=>{saves++;return work},list:async(_scope,_page,_query,_group,_status,sort,direction)=>{listSort=[sort,direction];return {students:[],hasMore:false}},detail:async()=>{details++;return null},review:async()=>{reviews++;return null}},

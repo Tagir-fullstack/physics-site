@@ -1,3 +1,5 @@
+import {useLabVariantOverride} from '../../components/LabVariantBoundary'
+import {ATWOOD_DEFAULTS} from '../../lib/labVariantEditing'
 import LabPageHeader from '../../components/LabPageHeader'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
@@ -19,21 +21,8 @@ type Trial = {
 }
 
 const G = 9.81
-const BASE_MASS = 0.1135
-const RING_MASS = 0.0025
 const MAX_RINGS = 20
-const PULLEY_RADIUS = 0.033
-const PULLEY_INERTIA = 1.27e-4
-// Fit the mean friction torque to the measured descent; inertia stays nominal.
-const CALIBRATION = { rings: 2, distance: 0.565, time: 3.51 }
-const calibrationDeltaMass = CALIBRATION.rings * RING_MASS
-const calibrationAcceleration = 2 * CALIBRATION.distance / CALIBRATION.time ** 2
-const FRICTION_TORQUE = (
-  G * calibrationDeltaMass - calibrationAcceleration *
-  (2 * BASE_MASS + calibrationDeltaMass + PULLEY_INERTIA / PULLEY_RADIUS ** 2)
-) * PULLEY_RADIUS
 const FRICTION_VARIATION = 0.05
-const DEFAULT_DISTANCE = 1.5
 const MAX_TRAVEL = 2.5
 const MASS_HEIGHT = 28
 // Half of the mass outline (2) plus half of the platform stroke (1.5).
@@ -69,18 +58,22 @@ function replaceZeroOnDigit(event: KeyboardEvent<HTMLInputElement>, replace: (va
   replace(event.key)
 }
 
-function getAcceleration(deltaMass: number, totalMass: number, frictionFactor = 1) {
-  return Math.max(0, (G * Math.abs(deltaMass) - FRICTION_TORQUE * frictionFactor / PULLEY_RADIUS) /
-    (totalMass + PULLEY_INERTIA / PULLEY_RADIUS ** 2))
+function getAcceleration(deltaMass: number, totalMass: number, frictionFactor = 1, apparatus=ATWOOD_DEFAULTS) {
+  return Math.max(0, (G * Math.abs(deltaMass) - apparatus.frictionTorque * frictionFactor / apparatus.pulleyRadius) /
+    (totalMass + apparatus.pulleyInertia / apparatus.pulleyRadius ** 2))
 }
 
 export default function AtwoodMachine() {
+  const assigned=useLabVariantOverride()
+  const apparatus=assigned?.parameters as typeof ATWOOD_DEFAULTS|null ?? ATWOOD_DEFAULTS
+  const BASE_MASS=apparatus.baseMass,RING_MASS=apparatus.ringMass,PULLEY_RADIUS=apparatus.pulleyRadius,FRICTION_TORQUE=apparatus.frictionTorque
+
   const { user, isPremium, isLoading } = useAuth()
   const isPro = isPremium
-  const [ringCount1, setRingCount1] = useState(0)
-  const [ringCount2, setRingCount2] = useState(4)
-  const [distance, setDistance] = useState(DEFAULT_DISTANCE)
-  const [distanceInput, setDistanceInput] = useState(String(DEFAULT_DISTANCE * 100))
+  const [ringCount1, setRingCount1] = useState(apparatus.rings1)
+  const [ringCount2, setRingCount2] = useState(apparatus.rings2)
+  const [distance, setDistance] = useState(apparatus.distance)
+  const [distanceInput, setDistanceInput] = useState(String(apparatus.distance * 100))
   const [simTime, setSimTime] = useState(0)
   const [running, setRunning] = useState(false)
   const [frictionFactor, setFrictionFactor] = useState<number | null>(null)
@@ -97,10 +90,10 @@ export default function AtwoodMachine() {
   const deltaMass = m2 - m1
   const totalMass = m1 + m2
   const acceleration = useMemo(() => {
-    return getAcceleration(deltaMass, totalMass)
-  }, [deltaMass, totalMass])
+    return getAcceleration(deltaMass, totalMass, 1, apparatus)
+  }, [deltaMass, totalMass, apparatus])
   const theoreticalTime = acceleration > 0 ? Math.sqrt(2 * distance / acceleration) : null
-  const runAcceleration = getAcceleration(deltaMass, totalMass, frictionFactor ?? 1)
+  const runAcceleration = getAcceleration(deltaMass, totalMass, frictionFactor ?? 1, apparatus)
   const runTime = runAcceleration > 0 ? Math.sqrt(2 * distance / runAcceleration) : null
   const travel = measuredTime !== null ? distance : Math.min(0.5 * runAcceleration * simTime * simTime, distance)
   const progress = travel / distance
@@ -292,7 +285,7 @@ export default function AtwoodMachine() {
             <div className="atwood-card-title"><span>i</span> Теория</div>
             <p>Машина Атвуда состоит из двух грузов, соединённых нитью, перекинутой через блок. При m₂ ≠ m₁ система движется равноускоренно.</p>
             <div className="atwood-equation">a = (|Δm|·g − Mтр/R) / (m₁ + m₂ + Jᵣ/R²)</div>
-            <p className="atwood-hint">Момент инерции блока Jᵣ = 1,27·10⁻⁴ кг·м². Средний момент трения Mтр ≈ {format(FRICTION_TORQUE * 1e4, 3)}·10⁻⁴ Н·м подобран по замеру: 2 кольца, 56,5 см за 3,51 с. Трение немного меняется между опытами, но постоянно в течение одного спуска, поэтому движение равноускоренное. Если m₁ &gt; m₂, первым опускается m₁. Разброс задан для учебной симуляции и не измерен на реальной установке.</p>
+            <p className="atwood-hint">Момент инерции блока Jᵣ = {format(apparatus.pulleyInertia * 1e4, 3)}·10⁻⁴ кг·м². Средний момент трения Mтр ≈ {format(FRICTION_TORQUE * 1e4, 3)}·10⁻⁴ Н·м {assigned?'задан администратором.':'подобран по замеру: 2 кольца, 56,5 см за 3,51 с.'} Трение немного меняется между опытами, но постоянно в течение одного спуска, поэтому движение равноускоренное. Если m₁ &gt; m₂, первым опускается m₁. Разброс задан для учебной симуляции и не измерен на реальной установке.</p>
             <button className="atwood-text-button" aria-expanded={showTheory} onClick={() => setShowTheory(!showTheory)}>{showTheory ? 'Скрыть вывод' : 'Показать вывод формулы'}</button>
             {showTheory && <div className="atwood-derivation"><p>Для тяжёлого груза сила тяжести направлена вниз, для лёгкого — вверх; натяжения нити и момент трения создают сопротивление движению.</p><p>После сложения уравнений для грузов и блока получаем |Δm|·g − Mтр/R = (m₁ + m₂ + Jᵣ/R²)a.</p><p>Из движения без начальной скорости: t = √(2s/a). Если движущая сила не превышает сопротивление, грузы остаются в покое.</p></div>}
           </div>

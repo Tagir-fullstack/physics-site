@@ -58,7 +58,7 @@ type SubmittedResponse = PenaltyInfo & {
   canRestart: boolean;
   student?: StudentIdentity;
 };
-type SealedResponse = PenaltyInfo & { status: 'sealed'; answersAccess?: 'pro' | null; attemptId: string; student?: StudentIdentity; score: number; maxScore: number; late?: boolean; submittedAt: string; revealAt: string | null };
+type SealedResponse = PenaltyInfo & { status: 'sealed'; attemptId: string; student?: StudentIdentity; score: number; maxScore: number; late?: boolean; submittedAt: string; revealAt: string | null };
 type AssessmentResponse = ReadyResponse | ActiveResponse | SubmittedResponse | SealedResponse | { status: 'locked' };
 
 const STUDENT_STORAGE_KEY = 'mechanics-assessment-student';
@@ -598,13 +598,13 @@ function AssessmentRunner({ assessment = 'mechanics', practice = false, particip
         {Boolean(data.policyVersion) && <div className="assessment-policy-note"><p>{copy.deduction}: {data.penaltyPoints ?? 0} п. п.</p>{data.waiverReason && <p>{copy.penaltyWaived}: {data.waiverReason}</p>}</div>}
       </>}
       {data.status === 'locked' && <h1>{language === 'kk' ? 'Кіру жабық' : 'Доступ закрыт'}</h1>}
-      <p>{data.status==='sealed'&&data.answersAccess==='pro'?(language==='kk'?'Basic және Lite тарифтерінде тек қорытынды баға қолжетімді.':'В Basic и Lite доступна только итоговая оценка.'):(language === 'kk' ? 'Тапсырмалар, дұрыс жауаптар және талдау оқытушы белгілеген уақытқа дейін жабық.' : 'Задания, правильные ответы и разбор закрыты до срока, указанного преподавателем.')}</p>
+      <p>{language === 'kk' ? 'Тапсырмалар, дұрыс жауаптар және талдау оқытушы белгілеген уақытқа дейін жабық.' : 'Задания, правильные ответы и разбор закрыты до срока, указанного преподавателем.'}</p>
       {data.status === 'sealed' && data.student && <p>{data.student.lastName} {data.student.firstName} · {data.student.group}</p>}
-      {data.status === 'sealed' && data.answersAccess!=='pro' && data.revealAt && <div className="assessment-release-date">
+      {data.status === 'sealed' && data.revealAt && <div className="assessment-release-date">
         <span>{language === 'kk' ? 'Дұрыс жауаптар және талдау ашылады' : 'Правильные ответы и разбор откроются'}</span>
         <time dateTime={data.revealAt}>{new Date(data.revealAt).toLocaleDateString(language === 'kk' ? 'kk-KZ' : 'ru-RU')} · {new Date(data.revealAt).toLocaleTimeString(language === 'kk' ? 'kk-KZ' : 'ru-RU', { hour: '2-digit', minute: '2-digit' })}</time>
       </div>}
-      {data.status === 'sealed' && data.answersAccess!=='pro' && !data.revealAt && <p>{language === 'kk' ? 'Оқытушы ашылатын күнді кейінірек белгілейді.' : 'Преподаватель назначит дату открытия позже.'}</p>}
+      {data.status === 'sealed' && !data.revealAt && <p>{language === 'kk' ? 'Оқытушы ашылатын күнді кейінірек белгілейді.' : 'Преподаватель назначит дату открытия позже.'}</p>}
     </section></main>;
   }
 

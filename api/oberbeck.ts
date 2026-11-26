@@ -1,3 +1,4 @@
+import {labOverride} from './_lib/labVariantOverrides.js'
 import { randomBytes, randomInt } from 'node:crypto'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { desc, eq, or, sql as drizzleSql } from 'drizzle-orm'
@@ -10,7 +11,9 @@ async function variantForProfile(studentId:string){
   const [row]=await db.select({variant:schema.oberbeckVariants}).from(schema.oberbeckVariants).innerJoin(schema.studentProfiles,eq(schema.oberbeckVariants.studentId,schema.studentProfiles.id))
     .where(or(eq(schema.studentProfiles.id,studentId),eq(schema.studentProfiles.mergedInto,studentId)))
     .orderBy(drizzleSql`case when ${schema.oberbeckVariants.studentId}=${studentId}::uuid then 0 else 1 end`,desc(schema.oberbeckVariants.createdAt)).limit(1)
-  return row?.variant
+  if(!row)return undefined
+  const override=await labOverride('oberbeck',studentId)
+  return override?{...row.variant,parameters:override.parameters,code:`${row.variant.code}-R${override.revision}`}:row.variant
 }
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
@@ -44,13 +47,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (!id) return res.status(400).json({ error: 'Не указан вариант.' })
         const [row] = await query.where(eq(schema.oberbeckVariants.id, id)).limit(1)
         if (!row) return res.status(404).json({ error: 'Вариант не найден.' })
-        return res.status(200).json({ id: row.variant.id, code: row.variant.code, student: publicProfile(await canonicalStudent(row.student)), parameters: row.variant.parameters, expected: expectedOberbeckTables(row.variant.parameters as OberbeckVariant) })
+        const student=await canonicalStudent(row.student),override=await labOverride('oberbeck',student.id),parameters=(override?.parameters??row.variant.parameters) as OberbeckVariant
+        return res.status(200).json({ id: row.variant.id, code: override?`${row.variant.code}-R${override.revision}`:row.variant.code, student: publicProfile(student), parameters, expected: expectedOberbeckTables(parameters) })
       }
       const rows=await query.orderBy(desc(schema.oberbeckVariants.createdAt))
       const variants=new Map<string,{id:string;code:string;student:ReturnType<typeof publicProfile>;parameters:unknown;createdAt:Date;primary:boolean}>()
       for(const row of rows){
-        const student=await canonicalStudent(row.student),primary=row.variant.studentId===student.id
-        if(!variants.has(student.id)||primary)variants.set(student.id,{id:row.variant.id,code:row.variant.code,student:publicProfile(student),parameters:row.variant.parameters,createdAt:row.variant.createdAt,primary})
+        const student=await canonicalStudent(row.student),primary=row.variant.studentId===student.id,override=await labOverride('oberbeck',student.id)
+        if(!variants.has(student.id)||primary)variants.set(student.id,{id:row.variant.id,code:override?`${row.variant.code}-R${override.revision}`:row.variant.code,student:publicProfile(student),parameters:override?.parameters??row.variant.parameters,createdAt:row.variant.createdAt,primary})
       }
       return res.status(200).json({variants:[...variants.values()].map(({primary,...row})=>{void primary;return row})})
     }

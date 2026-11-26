@@ -3,7 +3,7 @@ export const CAP_VOLTAGES = [.2, .5, 1, 1.5, 2] as const
 export const CAP_MODES = ['reference', 'c1', 'c2', 'parallel', 'series'] as const
 export type CapMode = typeof CAP_MODES[number]
 export const CAP_LABELS: Record<CapMode, string> = { reference: 'Эталон Cэ', c1: 'Неизвестный Cₓ₁', c2: 'Неизвестный Cₓ₂', parallel: 'Параллельное соединение', series: 'Последовательное соединение' }
-export type CapVariant = { version: 1; number: number; reference: number; c1: number; c2: number; k: number }
+export type CapVariant = { voltages?: number[]; version: 1; number: number; reference: number; c1: number; c2: number; k: number }
 export function capVariant(number: number): CapVariant {
   if (!Number.isSafeInteger(number) || number < 1) throw Error('Некорректный вариант.')
   let seed = 2166136261
@@ -137,8 +137,8 @@ export function stepCap(v: CapVariant, s: CapState, dt: number): CapState {
 }
 export type CapRow = { u: string; integral: string; result: string }
 export type CapNotebook = { version: 1 | 2; rows: Record<CapMode, CapRow[]>; conclusion: string; questions: string[] }
-export const blankCapNotebook = (number?:number):CapNotebook => ({version:number===undefined?1:2,rows:Object.fromEntries(CAP_MODES.map(m=>[m,(number===undefined?CAP_VOLTAGES:capVoltages(number)).map(u=>({u:String(u),integral:'',result:''}))])) as CapNotebook['rows'],conclusion:'',questions:Array(7).fill('')})
-export const capNotebookVoltages=(book:CapNotebook,number:number):readonly number[]=>book.version===1?CAP_VOLTAGES:capVoltages(number)
+export const blankCapNotebook = (number?:number,voltages?:readonly number[]):CapNotebook => ({version:number===undefined?1:2,rows:Object.fromEntries(CAP_MODES.map(m=>[m,(number===undefined?CAP_VOLTAGES:voltages??capVoltages(number)).map(u=>({u:String(u),integral:'',result:''}))])) as CapNotebook['rows'],conclusion:'',questions:Array(7).fill('')})
+export const capNotebookVoltages=(book:CapNotebook,number:number,voltages?:readonly number[]):readonly number[]=>book.version===1?CAP_VOLTAGES:voltages??capVoltages(number)
 /** Auto-created legacy placeholders may migrate; a student's entered work must survive. */
 export function capHasEnteredWork(book:CapNotebook):boolean {
   return !!book.conclusion.trim()||book.questions.some(q=>q.trim())||CAP_MODES.some(m=>book.rows[m].some((r,i)=>r.integral.trim()||r.result.trim()||r.u!==String(CAP_VOLTAGES[i])))
@@ -165,7 +165,7 @@ export function capAnalysis(book: CapNotebook, reference: number) {
 }
 export function capGrade(book: CapNotebook, v: CapVariant) {
   const analysis = capAnalysis(book, v.reference)
-  const voltages=capNotebookVoltages(book,v.number)
+  const voltages=capNotebookVoltages(book,v.number,v.voltages)
   let correct = 0
   const checks = CAP_MODES.flatMap(mode => book.rows[mode].map((r, index) => {
     const u = capNumber(r.u), integral = capNumber(r.integral), result = capNumber(r.result)

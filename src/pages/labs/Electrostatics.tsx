@@ -1,3 +1,4 @@
+import {useLabVariantOverride} from '../../components/LabVariantBoundary'
 import LabPageHeader from '../../components/LabPageHeader'
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -65,7 +66,8 @@ function Meter({ value, on, digital }: { value: number; on: boolean; digital: bo
 }
 function Experiment({ variant: v, student, practice, variantControls, verification = false, monitorPath }: { variant: ElectroVariant; student: StudentProfile; practice: boolean; variantControls: ReactNode; verification?: boolean; monitorPath?: string | null }) {
   const { user, isPremium } = useAuth()
-  const key = `physez-electrostatics-${v.revision === 3 ? 'v3' : v.layout && v.layout !== 'classic' ? 'v2' : 'v1'}:${user?.id}:${student.id}:${verification ? 'verification' : practice ? 'practice' : 'assigned'}:${v.number}`
+  const override=useLabVariantOverride()
+  const key = `physez-electrostatics-${v.revision === 3 ? 'v3' : v.layout && v.layout !== 'classic' ? 'v2' : 'v1'}:${user?.id}:${student.id}:${verification ? 'verification' : practice ? 'practice' : 'assigned'}:${v.number}${!practice&&!verification&&override?`:assignment-${override.revision}`:''}${verification?`:geometry-${JSON.stringify([v.voltage,v.interval,electrodes(v)])}`:''}`
   const [notebook, setNotebook] = useState<ElectroNotebook>(() => { if (!isPremium) return emptyElectroNotebook(); try { const data: unknown = JSON.parse(localStorage.getItem(key) || 'null'); return validElectroNotebook(data, v) ? data : emptyElectroNotebook() } catch { return emptyElectroNotebook() } })
   const [saveError, setSaveError] = useState(''), [notice, setNotice] = useState(''), [power, setPower] = useState(false)
   const [probe, setProbe] = useState<Point>({ x: 90, y: 120 }), [level, setLevel] = useState(potentialLevels(v)[0])
@@ -185,6 +187,7 @@ function Experiment({ variant: v, student, practice, variantControls, verificati
   </>
 }
 function PersonalElectrostatics() {
+  const override=useLabVariantOverride()
   const { profile, loading, error, refresh, setProfile } = useStudentProfile()
   const { user, isPremium } = useAuth()
   const monitorPath = useElectroMonitorPath()
@@ -193,7 +196,7 @@ function PersonalElectrostatics() {
   const practiceNumber = activeElectroPractice(selection, user?.id ?? null, profile?.id ?? null, isPremium)
   const controls = profile && user && isPremium ? <ElectroVariantControls key={`${user.id}:${profile.id}:${monitorPath}:${practiceNumber ?? profile.variantNumber}`} monitorPath={monitorPath} number={practiceNumber ?? profile.variantNumber ?? 1} custom={practiceNumber !== null} onApply={number => { if (!isPremium) return; setSelection({ userId: user.id, studentId: profile.id, number }); setRevision(n => n + 1) }} onReset={() => { setSelection(null); setRevision(n => n + 1) }}/> : null
   const assignedNumber = profile?.variantNumber
-  const variant = useMemo(() => electroVariant(practiceNumber ?? assignedNumber ?? 1, profile?.id), [practiceNumber, assignedNumber, profile?.id])
+  const variant = useMemo(() => practiceNumber===null&&override ? override.parameters as ElectroVariant : electroVariant(practiceNumber ?? assignedNumber ?? 1, profile?.id), [practiceNumber, assignedNumber, profile?.id,override])
   return <main className="es-page lab-page-shell"><div className="es-container"><LabPageHeader number={6} title="Исследование электростатических полей"/>
 
     {loading ? <section className="es-panel" role="status">Загружаем профиль…</section> : error ? <section className="es-panel"><p role="alert">{error}</p><button onClick={() => void refresh()}>Повторить</button></section> : !profile ? <section className="es-panel"><h2>Ваши данные для лабораторной</h2><StudentIdentityForm start onComplete={setProfile}/></section> : !assignedNumber ? <section className="es-panel"><p>У профиля ещё нет постоянного номера варианта. Обновите профиль перед началом работы.</p><button onClick={() => void refresh()}>Обновить профиль</button></section> : <>

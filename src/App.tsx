@@ -1,3 +1,4 @@
+import LabVariantBoundary from './components/LabVariantBoundary'
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
 import { useEffect, lazy, Suspense, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
@@ -66,6 +67,7 @@ const StudentTestRunner = lazy(() => import('./pages/StudentTestRunner'));
 const Thesis = lazy(() => import('./pages/Thesis'));
 const AtwoodMachine = lazy(() => import('./pages/labs/AtwoodMachine'));
 const Labs = lazy(() => import('./pages/Labs'));
+const LabVariantEditor = lazy(() => import('./pages/LabVariantEditor'));
 const ElectrostaticsExpected = lazy(() => import('./pages/ElectrostaticsExpected'));
 const ElectrostaticsMonitor = lazy(() => import('./pages/ElectrostaticsMonitor'));
 const Electrostatics = lazy(() => import('./pages/labs/Electrostatics'));
@@ -164,27 +166,28 @@ function App() {
                   <Route path="/join/:code" element={<StudentTests />} />
                   <Route path="/student/test/:attemptId" element={<StudentTestRunner />} />
                   <Route path="/thesis" element={<Thesis />} />
-                  <Route path="/labs/atwood" element={<LabAccessGate><AtwoodMachine /></LabAccessGate>} />
+                  <Route path="/labs/atwood" element={<LabVariantBoundary lab="atwood"><LabAccessGate><AtwoodMachine /></LabAccessGate></LabVariantBoundary>} />
                   <Route path="/labs" element={<Labs />} />
-                  <Route path="/labs/oberbeck" element={<LabAccessGate><OberbeckEntry /></LabAccessGate>} />
+                  <Route path="/labs/oberbeck" element={<LabVariantBoundary lab="oberbeck"><LabAccessGate><OberbeckEntry /></LabAccessGate></LabVariantBoundary>} />
                   <Route path="/admin/electrostatics-monitor" element={<ElectrostaticsMonitor />} />
                   <Route path="/admin/electrostatics-monitor/expected/:studentId" element={<ElectrostaticsExpected />} />
                   <Route path="/admin/electrostatics-monitor/:id" element={<ElectrostaticsMonitor />} />
                   <Route path="/teacher/electrostatics-monitor" element={<ElectrostaticsMonitor />} />
                   <Route path="/teacher/electrostatics-monitor/expected/:studentId" element={<ElectrostaticsExpected />} />
                   <Route path="/teacher/electrostatics-monitor/:id" element={<ElectrostaticsMonitor />} />
-                  <Route path="/labs/electrostatics" element={<LabAccessGate><Electrostatics /></LabAccessGate>} />
-                  <Route path="/labs/clement-desormes" element={<LabAccessGate><ClementDesormes /></LabAccessGate>} />
+                  <Route path="/labs/electrostatics" element={<LabVariantBoundary lab="electrostatics"><LabAccessGate><Electrostatics /></LabAccessGate></LabVariantBoundary>} />
+                  <Route path="/labs/clement-desormes" element={<LabVariantBoundary lab="clement-desormes"><LabAccessGate><ClementDesormes /></LabAccessGate></LabVariantBoundary>} />
                   <Route path="/admin/clement-variants" element={<ClementVariants />} />
-                  <Route path="/labs/capacitance" element={<LabAccessGate><Capacitance /></LabAccessGate>} />
+                  <Route path="/labs/capacitance" element={<LabVariantBoundary lab="capacitance"><LabAccessGate><Capacitance /></LabAccessGate></LabVariantBoundary>} />
                   <Route path="/admin/capacitance-monitor" element={<CapacitanceMonitor />} />
                   <Route path="/teacher/capacitance-monitor" element={<CapacitanceMonitor />} />
                   <Route path="/admin/oberbeck-variants" element={<OberbeckVariants />} />
-                  <Route path="/labs/ball-collision" element={<LabAccessGate><BallCollision /></LabAccessGate>} />
+                  <Route path="/labs/ball-collision" element={<LabVariantBoundary lab="ball-collision"><LabAccessGate><BallCollision /></LabAccessGate></LabVariantBoundary>} />
                   <Route path="/assessment/mechanics" element={<MechanicsAssessment />} />
                   <Route path="/assessment" element={<AssessmentIndex />} />
                   <Route path="/assessment/molecular" element={<MechanicsAssessment key="molecular" assessment="molecular" />} />
                   <Route path="/assessment/midterm" element={<MechanicsAssessment key="midterm" assessment="midterm" />} />
+                  <Route path="/admin/lab-variants" element={<LabVariantEditor />} />
                   <Route path="/admin/lab-monitor" element={<AssessmentMonitorIndex />} />
                   <Route path="/admin/assessment-monitor" element={<AssessmentMonitorIndex />} />
                   <Route path="/admin/assessment-monitor/:testId" element={<AssessmentMonitor />} />

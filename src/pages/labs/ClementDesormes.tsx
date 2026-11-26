@@ -1,3 +1,4 @@
+import {useLabVariantOverride} from '../../components/LabVariantBoundary'
 import LabPageHeader from '../../components/LabPageHeader'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -94,7 +95,8 @@ function ResultsPlot({ notebook }: { notebook: Notebook }) {
 
 function Experiment({ variant, student, canMonitor, canUsePro, custom = false, manualNotebookKey, advancedControls }: { variant: ClementVariant; student: StudentProfile; canMonitor: boolean; canUsePro: boolean; custom?: boolean; manualNotebookKey?: string; advancedControls?: ReactNode }) {
   const { user } = useAuth()
-  const storageKey = manualNotebookKey || `physez-clement-v1:${student.id}:${variant.number}`
+  const override=useLabVariantOverride()
+  const storageKey = manualNotebookKey || `physez-clement-v1:${student.id}:${variant.number}${override?`:assignment-${override.revision}`:''}`
   const [state, setState] = useState(() => freshClement(variant))
   const live = useRef(state)
   const [mobileLayout, setMobileLayout] = useState(() => window.matchMedia('(max-width: 960px)').matches)

@@ -1,3 +1,5 @@
+import {useLabVariantOverride} from '../../components/LabVariantBoundary'
+import type {CapVariant} from '../../lib/capacitance'
 import LabPageHeader from '../../components/LabPageHeader'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -20,10 +22,11 @@ function Experiment({ assignment, authFetch }: { assignment: Assignment; authFet
   const { isPremium, isLite } = useAuth()
   const pro = assignment.canUsePro && isPremium
   const lite = assignment.canUseLite && isLite
-  const variant = useMemo(()=>capVariant(assignment.variant.number),[assignment.variant.number])
-  const storageKey = `physez-capacitance-v1:${assignment.profile.id}:${variant.number}`
-  const [book,setBook] = useState<CapNotebook>(()=>{try { const local=parseCapNotebook(JSON.parse(localStorage.getItem(storageKey)||'null')); if(local&&(local.version===2||capHasEnteredWork(local)))return local } catch { /* Fall back to the server copy. */ } return assignment.history[0]?.notebook || blankCapNotebook(variant.number) })
-  const voltages=capNotebookVoltages(book,variant.number)
+  const override=useLabVariantOverride()
+  const variant = useMemo(()=>override?override.parameters as CapVariant:capVariant(assignment.variant.number),[assignment.variant.number,override])
+  const storageKey = `physez-capacitance-v1:${assignment.profile.id}:${variant.number}${override?`:assignment-${override.revision}`:''}`
+  const [book,setBook] = useState<CapNotebook>(()=>{try { const local=parseCapNotebook(JSON.parse(localStorage.getItem(storageKey)||'null')); if(local&&(local.version===2||capHasEnteredWork(local)))return local } catch { /* Fall back to the server copy. */ } return (!override?assignment.history[0]?.notebook:null) || blankCapNotebook(variant.number,variant.voltages) })
+  const voltages=capNotebookVoltages(book,variant.number,variant.voltages)
   const [state,setState] = useState(freshCap)
   const [row,setRow] = useState(0)
   const [focus,setFocus] = useState<'circuit'|'v1'|'v2'>('circuit')

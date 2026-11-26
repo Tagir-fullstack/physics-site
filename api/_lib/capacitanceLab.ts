@@ -1,3 +1,4 @@
+import {assignedLabVariant} from './labVariantOverrides.js'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { metric } from '@vercel/functions'
 import { labCommentStore } from './labCommentStore.js'
@@ -17,9 +18,9 @@ export async function capacitanceScope(account: ClerkUser): Promise<CapScope | n
   const [teacher] = await databaseSql`select user_id from education_profiles where user_id=${owner.userId} and role='teacher' and teacher_status='approved' and merged_into_user_id is null`
   return teacher ? { teacherId: owner.userId, reviewerId: account.userId } : null
 }
-const defaults = { account: getClerkUser, profile: currentStudent, scope: capacitanceScope, student: electroStore.expectedStudent, store: capacitanceStore, comments:labCommentStore }
+const defaults = { account: getClerkUser, profile: currentStudent, scope: capacitanceScope, student: electroStore.expectedStudent, store: capacitanceStore, comments:labCommentStore,assigned:assignedLabVariant }
 const studentSubmission = (r: Record<string, unknown>) => { const v = r.variant as { number: number; reference: number }; return { ...r, variant: { number: v.number, reference: v.reference } } }
-export function createCapacitanceHandler(deps: Omit<typeof defaults,'comments'> & {comments?:typeof labCommentStore} = defaults) {
+export function createCapacitanceHandler(deps: Omit<typeof defaults,'comments'|'assigned'> & {comments?:typeof labCommentStore;assigned?:typeof assignedLabVariant} = defaults) {
   return async (req: VercelRequest, res: VercelResponse) => {
     res.setHeader('Cache-Control', 'private, no-store'); res.setHeader('Vary', 'Authorization, Cookie')
     try {
@@ -44,7 +45,7 @@ export function createCapacitanceHandler(deps: Omit<typeof defaults,'comments'> 
         if (typeof req.query.id !== 'string' || !uuid.test(req.query.id)) return res.status(400).json({ error: 'Выберите студента.' })
         const student = await deps.student(access, req.query.id)
         if (!student) return res.status(404).json({ error: 'Студент недоступен.' })
-        return res.status(200).json({ student, variant: capVariant(student.variantNumber), history: await deps.store.mine(student.id) })
+        return res.status(200).json({ student, variant: deps.assigned ? await deps.assigned('capacitance',student.id,capVariant(student.variantNumber)) : capVariant(student.variantNumber), history: await deps.store.mine(student.id) })
       }
       if (req.method === 'POST') {
         if (!sameOrigin(req) || !req.headers.authorization?.startsWith('Bearer ')) return res.status(403).json({ error: 'Нужна подтверждённая сессия этого сайта.' })
@@ -97,7 +98,7 @@ export function createCapacitanceHandler(deps: Omit<typeof defaults,'comments'> 
         if (!profile) return res.status(401).json({ error: 'Откройте свой профиль студента.' })
         const notebook = parseCapNotebook(body.notebook)
         if (typeof body.id !== 'string' || !uuid.test(body.id) || !notebook || notebook.conclusion.trim().length < 10 || CAP_MODES.some(m => notebook.rows[m].some(r => ![r.u,r.integral,r.result].every(s => Number.isFinite(capNumber(s))) || capNumber(r.u) < .1 || capNumber(r.u) > 2 || capNumber(r.integral) <= 0 || capNumber(r.integral) >= 10 || capNumber(r.result) <= 0))) return res.status(400).json({ error: 'Заполните 25 измерений и расчётов без перегрузки при U = 0,1…2 В и добавьте вывод (от 10 символов).' })
-        const variant = capVariant(profile.variantNumber)
+        const variant = deps.assigned ? await deps.assigned('capacitance',profile.id,capVariant(profile.variantNumber)) : capVariant(profile.variantNumber)
         const submission = await deps.store.save(body.id, profile.id, variant, notebook, capGrade(notebook, variant))
         return submission ? res.status(200).json({ submission: studentSubmission(submission) }) : res.status(409).json({ error: 'Эта отправка уже использована. Повторите с новой копией отчёта.' })
       }
@@ -105,9 +106,9 @@ export function createCapacitanceHandler(deps: Omit<typeof defaults,'comments'> 
       const profile = await deps.profile(req, account)
       if (!profile) return res.status(401).json({ error: 'Откройте профиль студента.' })
       const access = await deps.scope(account)
-      const v = capVariant(profile.variantNumber)
+      const v = deps.assigned ? await deps.assigned('capacitance',profile.id,capVariant(profile.variantNumber)) : capVariant(profile.variantNumber)
       // Hidden component ratings and integrator constant are exposed only in authorized monitoring.
-      return res.status(200).json({ profile: publicProfile(profile), variant: { version: v.version, number: v.number, reference: v.reference, voltages:capVoltages(v.number) }, canUsePro: hasPremiumAccess(account), canMonitor: !!access, canUseLite:hasLiteAccess(account), canModerateComments:isAdmin(account), liteUntil:account.liteUntil??null, history: hasLiteAccess(account)?(await deps.store.mine(profile.id)).map(studentSubmission):[] })
+      return res.status(200).json({ profile: publicProfile(profile), variant: { version: v.version, number: v.number, reference: v.reference, voltages:v.voltages??capVoltages(v.number) }, canUsePro: hasPremiumAccess(account), canMonitor: !!access, canUseLite:hasLiteAccess(account), canModerateComments:isAdmin(account), liteUntil:account.liteUntil??null, history: hasLiteAccess(account)?(await deps.store.mine(profile.id)).map(studentSubmission):[] })
     } catch (e) {
       return res.status(503).json({ error: (e as { code?: string }).code === '42P01' ? 'Хранилище лабораторной ещё не настроено. Черновик сохранён в браузере.' : 'Сервис лабораторной временно недоступен. Повторите позже.' })
     }

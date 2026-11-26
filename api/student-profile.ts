@@ -10,10 +10,12 @@ import { studentMerge } from './_lib/studentMerge.js'
 import { registerStudent } from './_lib/studentRegistration.js'
 import { clementLab } from './_lib/clementLab.js'
 import { capacitanceLab } from './_lib/capacitanceLab.js'
+import { labVariantAdministration } from './_lib/labVariantAdministration.js'
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('Referrer-Policy', 'no-referrer')
   try {
+    if(req.query.lab==='variant-administration')return await labVariantAdministration(req,res,await getClerkUser(req))
     if (req.query.lab === 'electrostatics') return await electrostaticsLab(req, res)
     if (req.query.lab === 'clement-desormes') return await clementLab(req, res)
     if (req.query.lab === 'capacitance') return await capacitanceLab(req, res)

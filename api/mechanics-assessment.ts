@@ -9,7 +9,7 @@ import { currentPeriod as getCurrentPeriod, periodCatalog, selectedPeriod as get
 import { assessmentPenalty as calculatePenalty } from '../src/lib/assessmentPolicy.js'
 import { DEFAULT_MONITOR_GROUPS, normalizeMonitorGroup } from '../src/lib/monitorGrading.js'
 import { db, hasDatabaseConfig, schema, databaseSql } from './_lib/db.js'
-import { getClerkUser, isAdmin, hasPremiumAccess } from './_lib/auth.js'
+import { getClerkUser, isAdmin } from './_lib/auth.js'
 import { handleSessionRequest, attemptRelease, finalizeExpiredSessionAttempts } from './_lib/assessmentSessions.js'
 import { canRestartAssessment } from './_lib/assessmentAccess.js'
 import { studentForWork, STUDENT_RECOVERY_REQUIRED } from './_lib/studentWorkIdentity.js'
@@ -149,8 +149,7 @@ async function responseFor(
   attempt: NonNullable<Awaited<ReturnType<typeof findAttempt>>>,
   language: AssessmentLanguage = 'ru',
   canRestart = false,
-  teacher = false,
-  hideAnswers = false
+  teacher = false
 ) {
   const variant = attempt.variantData as MechanicsVariant
   const score = attempt.submittedAt ? storedScore(attempt.score) ?? gradeVariant(variant, (attempt.answers ?? {}) as Answers).score : null
@@ -158,8 +157,8 @@ async function responseFor(
   if (attempt.submittedAt && !teacher) {
     const release = await attemptRelease(attempt, testId)
     // Only aggregate grades are public before release; never include task-level feedback or answer keys.
-    if (hideAnswers || !release.released) return {
-      status: 'sealed' as const, attemptId: attempt.id, student: variant.student, answersAccess:hideAnswers?'pro':null,
+    if (!release.released) return {
+      status: 'sealed' as const, attemptId: attempt.id, student: variant.student,
       score, maxScore, ...penalty,
       late: attempt.submittedAt.getTime() > attempt.expiresAt.getTime() + 30_000,
       submittedAt: attempt.submittedAt.toISOString(), revealAt: release.revealAt?.toISOString() ?? null,
@@ -346,7 +345,7 @@ async function handleRequest(req: VercelRequest, res: VercelResponse) {
   }
   const user = await getClerkUser(req)
   const body = req.method === 'POST' ? await bodyOf(req) : {}
-  if (await handleSessionRequest(req, res, body, testId, user, { create: createVariant, fingerprint: variantFingerprint, code: createVariantCode, grade: gradeVariant, scale, student: studentFrom, respond: (attempt, lang) => responseFor(attempt, lang, false, isAdmin(user), !hasPremiumAccess(user)) })) return
+  if (await handleSessionRequest(req, res, body, testId, user, { create: createVariant, fingerprint: variantFingerprint, code: createVariantCode, grade: gradeVariant, scale, student: studentFrom, respond: (attempt, lang) => responseFor(attempt, lang, false, isAdmin(user)) })) return
 
   if (req.method === 'GET') {
     if (req.query.view === 'catalog') {
@@ -372,7 +371,7 @@ async function handleRequest(req: VercelRequest, res: VercelResponse) {
     }
     if (!user) return res.status(200).json({ status: 'ready' })
     const attempt = await findAttempt(user.userId, (await currentPeriod()).key)
-    return res.status(200).json(attempt ? await responseFor(attempt, queryLanguage, canRestartAssessment(testId, user), isAdmin(user), !hasPremiumAccess(user)) : { status: 'ready' })
+    return res.status(200).json(attempt ? await responseFor(attempt, queryLanguage, canRestartAssessment(testId, user), isAdmin(user)) : { status: 'ready' })
   }
 
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
@@ -472,7 +471,7 @@ async function handleRequest(req: VercelRequest, res: VercelResponse) {
       })
     }
     const attempt = await findAttempt(participantId, period.key)
-    return res.status(200).json(attempt ? await responseFor(attempt, language, canRestartAssessment(testId, user), isAdmin(user), !hasPremiumAccess(user)) : { status: 'ready' })
+    return res.status(200).json(attempt ? await responseFor(attempt, language, canRestartAssessment(testId, user), isAdmin(user)) : { status: 'ready' })
   }
 
   if (body.action === 'start') {
@@ -482,12 +481,12 @@ async function handleRequest(req: VercelRequest, res: VercelResponse) {
       })
     }
     const saved = await findAttempt(participantId, period.key)
-    if (saved) return res.status(200).json(await responseFor(saved, language, canRestartAssessment(testId, user), isAdmin(user), !hasPremiumAccess(user)))
+    if (saved) return res.status(200).json(await responseFor(saved, language, canRestartAssessment(testId, user), isAdmin(user)))
     const workStudent = await studentForWork(req, res, user, student)
     if (!workStudent) return res.status(409).json({ error: STUDENT_RECOVERY_REQUIRED })
     const attempt = await startAttempt(participantId, workStudent, period)
     if (!attempt) return res.status(409).json({ error: 'Учебный период сменился. Обновите страницу перед началом работы.' })
-    return res.status(200).json(await responseFor(attempt, language, canRestartAssessment(testId, user), isAdmin(user), !hasPremiumAccess(user)))
+    return res.status(200).json(await responseFor(attempt, language, canRestartAssessment(testId, user), isAdmin(user)))
   }
 
   if (body.action === 'restart') {
@@ -525,7 +524,7 @@ async function handleRequest(req: VercelRequest, res: VercelResponse) {
   if (!attempt) return res.status(409).json({
     error: language === 'kk' ? 'Алдымен бақылау жұмысын бастаңыз.' : 'Сначала начните контрольный срез.',
   })
-  if (attempt.submittedAt) return res.status(200).json(await responseFor(attempt, language, canRestartAssessment(testId, user), isAdmin(user), !hasPremiumAccess(user)))
+  if (attempt.submittedAt) return res.status(200).json(await responseFor(attempt, language, canRestartAssessment(testId, user), isAdmin(user)))
 
   if (body.action === 'event') {
     const eventType = typeof body.eventType === 'string' ? body.eventType : ''
@@ -570,7 +569,7 @@ async function handleRequest(req: VercelRequest, res: VercelResponse) {
       .returning()
     const saved = updated ?? await findAttempt(participantId, period.key)
     if (!saved) throw new Error('Attempt disappeared during submission')
-    return res.status(200).json(await responseFor(saved, language, canRestartAssessment(testId, user), isAdmin(user), !hasPremiumAccess(user)))
+    return res.status(200).json(await responseFor(saved, language, canRestartAssessment(testId, user), isAdmin(user)))
   }
 
   return res.status(400).json({ error: 'Unknown action' })
