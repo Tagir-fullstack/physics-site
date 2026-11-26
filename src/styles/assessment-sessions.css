@@ -209,3 +209,10 @@
 .exam-entry-page--initial > .exam-entry-layout { position: relative; z-index: 1; }
 .a11y-light-theme .exam-entry-atom-backdrop { color: #171717; }
 @media (max-width: 840px) { .exam-entry-atom-backdrop .home-course-atom { width: 640px; left: -300px; bottom: -150px; opacity: .04; } }
+
+.exam-entry-page .exam-entry-card :is(.exam-entry-notice--warning, .exam-entry-notice--rejected),
+.a11y-light-theme .exam-entry-page .exam-entry-card :is(.exam-entry-notice--warning, .exam-entry-notice--rejected) { background: #d51b30 !important; color: #fff !important; border-color: #ff4355 !important; }
+.exam-entry-page .exam-entry-card .exam-entry-notice--rejected :is(p, h2),
+.a11y-light-theme .exam-entry-page .exam-entry-card .exam-entry-notice--rejected :is(p, h2) { color: #fff !important; }
+
+.exam-session-manager .exam-session-toolbar > .exam-current-assessment { --action-color: var(--assessment-accent); --action-bg: var(--assessment-wash); }

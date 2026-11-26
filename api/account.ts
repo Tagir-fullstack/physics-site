@@ -1,15 +1,17 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { createClerkClient } from '@clerk/backend'
-import { getClerkUser, hasPremiumAccess, isAdmin, isOwner } from './_lib/auth.js'
+import { getClerkUser, hasPremiumAccess, hasLiteAccess, isAdmin, isOwner } from './_lib/auth.js'
 import { handleBilling } from './_lib/billing/handler.js'
 import { billingConfig } from './_lib/billing/config.js'
 import { handleEducation } from './_lib/education.js'
+import { handleLiteAdministration } from './_lib/liteAdministration.js'
 import { sameRequestOrigin } from './_lib/requestSecurity.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   try {
     if (req.query.education) return await handleEducation(req, res)
+    if (req.query.lite) return await handleLiteAdministration(req,res)
     if (req.query.billing) return await handleBilling(req, res, () => getClerkUser(req))
     const user = await getClerkUser(req)
     if (!user) return res.status(401).json({ error: 'Войдите в аккаунт.' })
@@ -17,6 +19,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       userId: user.userId,
       role: isOwner(user) ? 'owner' : isAdmin(user) ? 'admin' : 'user',
       isPremium: hasPremiumAccess(user),
+      isLite: hasLiteAccess(user),
+      liteUntil: user.liteUntil ?? null,
       paymentsEnabled: billingConfig().enabled,
     })
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })

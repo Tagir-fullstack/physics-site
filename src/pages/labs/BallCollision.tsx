@@ -1,3 +1,4 @@
+import LabPageHeader from '../../components/LabPageHeader'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { motion } from 'framer-motion'
@@ -242,12 +243,9 @@ export default function BallCollision() {
   const spreadBeta = series.length > 1 ? Math.sqrt(series.reduce((sum, trial) => sum + (trial.beta - meanBeta) ** 2, 0) / (series.length - 1)) : 0
 
   return (
-    <motion.main className="collision-page" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+    <motion.main className="collision-page lab-page-shell" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
       <div className="collision-container">
-        <header className="collision-header">
-          <div className="collision-eyebrow">ИНТЕРАКТИВНАЯ ЛАБОРАТОРИЯ №3</div>
-          <h1>Упругое и неупругое столкновения шаров</h1>
-        </header>
+        <LabPageHeader number={3} title="Упругое и неупругое столкновения шаров"/>
 
         <section className="collision-grid">
           <div className="collision-card collision-simulation-card">

@@ -424,3 +424,29 @@
 .student-merge-dialog .monitor-export:disabled { opacity:.45; cursor:default; }
 .student-merge-notice { font-size:.75rem; }
 .a11y-light-theme .student-merge-dialog { background:#fff; color:#222; border-color:#cfd4da; }
+
+.monitor-manual-penalty { display: grid; grid-template-columns: 140px minmax(0, 1fr) auto; align-items: end; gap: 10px; padding: 12px 0; border-bottom: 1px solid #8884; margin-bottom: 12px; }
+.monitor-manual-penalty label { min-width: 0; }
+.monitor-manual-penalty input { width: 100%; box-sizing: border-box; }
+.monitor-manual-penalty button { min-height: 44px; }
+@media (max-width: 640px) { .monitor-manual-penalty { grid-template-columns: 1fr; } }
+
+.monitor-violations .monitor-event-delete { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; padding: 8px; flex-shrink: 0; border: 1px solid #b84c57; border-radius: 8px; background: transparent; color: #ff8792; cursor: pointer; }
+.monitor-violations .monitor-event-delete:disabled { opacity: .45; cursor: wait; }
+.monitor-violations .monitor-event-delete:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.a11y-light-theme .monitor-violations .monitor-event-delete { color: #b42332; }
+
+.monitor-absence-label { display: block; margin-top: 5px; font-size: .76rem; line-height: 1.4; font-weight: 400; white-space: normal; }
+.monitor-absence-summary { align-items: center; margin-bottom: 12px; }
+.monitor-absence-summary > span { white-space: normal !important; font-size: .8rem; }
+
+.monitor-page--tests .assessment-attempt-table { table-layout: auto; min-width: 1080px; }
+.monitor-page--tests .assessment-attempt-table :is(td,th) { padding: 10px 9px; vertical-align: middle; }
+.monitor-page--tests .assessment-attempt-table th { white-space: nowrap; }
+.monitor-page--tests .assessment-attempt-table td:not(:first-child) { white-space: nowrap; }
+.monitor-page--tests .assessment-attempt-table td:first-child { min-width: 170px; }
+.monitor-page--tests .assessment-attempt-table .monitor-absence-cell { min-width: 115px; font-variant-numeric: tabular-nums; }
+.monitor-page--tests .assessment-attempt-table .monitor-absence-cell small { font-size: .72rem; white-space: normal; max-width: 150px; line-height: 1.2; margin-top: 3px; }
+.monitor-page--tests .assessment-attempt-table th { width: auto; }
+.monitor-page--tests .assessment-attempt-table th:first-child { width: 23%; }
+.monitor-page--tests .assessment-attempt-table th:last-child { width: 120px; }

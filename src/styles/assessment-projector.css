@@ -1,0 +1,53 @@
+.assessment-projector { position: fixed; inset: 0; z-index: 1600; height: 100dvh; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 16px; background: #101010; color: #f4f4f4; font-family: inherit; }
+.assessment-projector:fullscreen { width: 100%; height: 100dvh; }
+.assessment-projector-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.assessment-projector h1 { font-family: 'CCUltimatum', Arial, sans-serif; font-size: 24px; line-height: 1.1; margin: 0 0 6px; }
+.assessment-projector p { margin: 0; }
+.assessment-projector-header p { font-size: 14px; }
+.assessment-projector-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.assessment-projector-controls label { display: grid; gap: 4px; font-size: 12px; }
+.assessment-projector :is(button,select) { padding: 8px 12px; min-height: 38px; border: 1px solid #777; border-radius: 8px; font: inherit; background: #222; color: #fff; cursor: pointer; }
+.assessment-projector :is(button,select):focus-visible { outline: 3px solid #f3bf30; outline-offset: 2px; }
+.assessment-projector-feed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: #ccc; font-size: 13px; }
+.assessment-projector-feed.stale, .assessment-projector-error { padding: 8px 12px; border-radius: 8px; background: #d51b30; color: #fff; }
+.assessment-projector-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--projector-columns), minmax(110px,1fr)); grid-template-rows: repeat(var(--projector-rows), minmax(70px,1fr)); gap: 6px; overflow: auto; align-content: start; }
+.assessment-projector-student { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 5px 8px; border: 1px solid #656565; border-radius: 8px; background: #202020; color: #fff; min-width: 0; overflow-wrap: anywhere; font-size: 14px; line-height: 1.15; }
+.assessment-projector-student > strong { font-weight: 700; font-size: 14px; }
+.assessment-projector-student > span { font-size: 13px; }
+.assessment-projector-student small { font-size: 11px; color: inherit; }
+.assessment-projector-student.warning { background: #ba1428; border-color: #ff6677; }
+.assessment-projector-student.hidden-page { border-width: 3px; padding: 3px 6px; background: #d51b30; }
+.assessment-projector-student-status { font-size: 12px; font-weight: 700; }
+.assessment-projector-empty { grid-column: 1/-1; padding: 24px; }
+@media (max-width:720px) { .assessment-projector { padding: 10px; } .assessment-projector-controls { width: 100%; } .assessment-projector :is(button,select) { min-height: 44px; } .assessment-projector h1 { font-size: 20px; } }
+.a11y-light-theme .assessment-projector { background: #f4f5f7 !important; color: #171717 !important; }
+.a11y-light-theme .assessment-projector :is(button,select) { background: #fff !important; color: #222 !important; }
+.a11y-light-theme .assessment-projector-feed:not(.stale) { color: #484848 !important; }
+.a11y-light-theme .assessment-projector-student { background: #fff !important; color: #171717 !important; }
+.a11y-light-theme .assessment-projector-student.warning { background: #ba1428 !important; color: #fff !important; }
+.a11y-light-theme .assessment-projector-student.hidden-page { background: #d51b30 !important; }
+.a11y-light-theme .assessment-projector-student.warning :is(strong, span, small, b, div) { color: #fff !important; }
+
+.assessment-projector-controls { gap: 10px; }
+.assessment-projector-controls label { gap: 6px; font-size: 13px; }
+.assessment-projector-controls select { appearance: none; -webkit-appearance: none; padding: 10px 38px 10px 14px; line-height: 1.2; min-height: 42px; width: 100%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16' fill='none' stroke='%23c9c9c9' stroke-width='1.6'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 13px center; }
+.assessment-projector-controls .assessment-projector-close { min-height: 42px; padding: 10px 18px; border-color: #b95a64; background: #442027; color: #ffc7ce; }
+.assessment-projector-controls .assessment-projector-close:hover { background: #62303a; }
+.assessment-projector button:disabled { cursor: wait; opacity: .65; }
+.assessment-projector-feed button { min-height: 30px; padding: 4px 10px; }
+.a11y-light-theme .assessment-projector-controls select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16' fill='none' stroke='%23484848' stroke-width='1.6'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: right 13px center !important; }
+.a11y-light-theme .assessment-projector-controls .assessment-projector-close { background: #fff0f1 !important; color: #a62738 !important; border-color: #d7959e; }
+.a11y-light-theme .assessment-projector-feed.stale span { color: #fff !important; }
+@media (max-width:720px) { .assessment-projector-controls { display: grid; grid-template-columns: 1fr 1fr; align-items: end; } .assessment-projector-controls label { min-width: 0; } }
+
+/* Full names wrap inside their own card; dense grids may scroll rather than overlap. */
+.assessment-projector-grid { grid-template-rows: repeat(var(--projector-rows), minmax(min-content, 1fr)); }
+.assessment-projector-student { justify-content: flex-start; gap: 2px; padding: 6px 8px; }
+.assessment-projector-student .assessment-projector-lastname { font-size: 13px; line-height: 1.15; }
+.assessment-projector-student .assessment-projector-firstname { font-size: 12px; line-height: 1.15; }
+.assessment-projector-student .assessment-projector-student-status { margin-top: auto; font-size: 11px; line-height: 1.15; }
+.assessment-projector-student.hidden-page { padding: 4px 6px; }
+.assessment-projector-student { justify-content: center; }
+.assessment-projector-student .assessment-projector-lastname { font-size: calc(15px * var(--projector-scale, 1)); }
+.assessment-projector-student .assessment-projector-firstname { font-size: calc(14px * var(--projector-scale, 1)); }
+.assessment-projector-student .assessment-projector-student-status { margin-top: 3px; font-size: calc(12px * var(--projector-scale, 1)); }

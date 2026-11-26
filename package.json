@@ -21,6 +21,7 @@
     "@clerk/localizations": "^4.13.2",
     "@neondatabase/serverless": "^1.1.0",
     "@vercel/analytics": "^2.0.0",
+    "@vercel/functions": "^3.9.0",
     "busboy": "^1.6.0",
     "drizzle-orm": "^0.45.2",
     "exceljs": "^4.4.0",

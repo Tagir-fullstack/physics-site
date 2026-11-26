@@ -55,6 +55,8 @@ export interface AuthState {
   subscription: Subscription | null;
   isLoading: boolean;
   isPremium: boolean;
+  isLite: boolean;
+  liteUntil: string | null;
 }
 
 export interface AuthContextType extends AuthState {

@@ -1,3 +1,7 @@
+import AssessmentPenaltyRules from '../components/AssessmentPenaltyRules';
+import AssessmentPreparation from '../components/AssessmentPreparation';
+import AssessmentCalculator from '../components/AssessmentCalculator';
+import { EVENT_LABELS, assessmentEventCategory } from '../lib/assessmentPolicy';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useQuizMode } from '../context/QuizModeContext';
@@ -18,7 +22,7 @@ type Task = {
 };
 type Answers = Record<string, Record<string, string>>;
 type StudentIdentity = { lastName: string; firstName: string; group: string; variantNumber?: number };
-type PenaltyInfo = { policyVersion?: number | null; penaltyPoints?: number; finalPercent?: number | null; waiverReason?: string | null };
+type PenaltyInfo = { manualPenaltyCount?: number; policyVersion?: number | null; penaltyPoints?: number; finalPercent?: number | null; waiverReason?: string | null };
 type AssessmentLanguage = 'ru' | 'kk';
 type ReadyResponse = { status: 'ready' };
 type ActiveResponse = PenaltyInfo & {
@@ -54,7 +58,7 @@ type SubmittedResponse = PenaltyInfo & {
   canRestart: boolean;
   student?: StudentIdentity;
 };
-type SealedResponse = PenaltyInfo & { status: 'sealed'; attemptId: string; student?: StudentIdentity; score: number; maxScore: number; late?: boolean; submittedAt: string; revealAt: string | null };
+type SealedResponse = PenaltyInfo & { status: 'sealed'; answersAccess?: 'pro' | null; attemptId: string; student?: StudentIdentity; score: number; maxScore: number; late?: boolean; submittedAt: string; revealAt: string | null };
 type AssessmentResponse = ReadyResponse | ActiveResponse | SubmittedResponse | SealedResponse | { status: 'locked' };
 
 const STUDENT_STORAGE_KEY = 'mechanics-assessment-student';
@@ -165,117 +169,7 @@ const formatTime = (seconds: number) => {
   return `${String(minutes).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`;
 };
 
-type CalculatorOperation = '+' | '−' | '×' | '÷' | null;
 
-function AssessmentCalculator({ language }: { language: AssessmentLanguage }) {
-  const copy = COPY[language];
-  const [open, setOpen] = useState(false);
-  const [display, setDisplay] = useState('0');
-  const [stored, setStored] = useState<number | null>(null);
-  const [operation, setOperation] = useState<CalculatorOperation>(null);
-  const [replaceDisplay, setReplaceDisplay] = useState(false);
-
-  const value = () => Number(display.replace(',', '.')) || 0;
-  const show = (next: number) => {
-    const safe = Number.isFinite(next) ? Number(next.toPrecision(12)) : 0;
-    setDisplay(String(safe).replace('.', ','));
-  };
-  const apply = (left: number, right: number, op: CalculatorOperation) => {
-    if (op === '+') return left + right;
-    if (op === '−') return left - right;
-    if (op === '×') return left * right;
-    if (op === '÷') return right === 0 ? 0 : left / right;
-    return right;
-  };
-  const digit = (symbol: string) => {
-    if (replaceDisplay || display === '0') {
-      setDisplay(symbol);
-      setReplaceDisplay(false);
-    } else if (display.length < 16) {
-      setDisplay(display + symbol);
-    }
-  };
-  const decimal = () => {
-    if (replaceDisplay) {
-      setDisplay('0,');
-      setReplaceDisplay(false);
-    } else if (!display.includes(',')) {
-      setDisplay(`${display},`);
-    }
-  };
-  const chooseOperation = (nextOperation: Exclude<CalculatorOperation, null>) => {
-    const current = value();
-    if (stored !== null && operation && !replaceDisplay) {
-      const result = apply(stored, current, operation);
-      show(result);
-      setStored(result);
-    } else {
-      setStored(current);
-    }
-    setOperation(nextOperation);
-    setReplaceDisplay(true);
-  };
-  const equals = () => {
-    if (stored === null || !operation) return;
-    show(apply(stored, value(), operation));
-    setStored(null);
-    setOperation(null);
-    setReplaceDisplay(true);
-  };
-  const unary = (kind: 'sqrt' | 'square' | 'sin' | 'cos') => {
-    const current = value();
-    if (kind === 'sqrt') show(Math.sqrt(Math.max(0, current)));
-    if (kind === 'square') show(current ** 2);
-    if (kind === 'sin') show(Math.sin((current * Math.PI) / 180));
-    if (kind === 'cos') show(Math.cos((current * Math.PI) / 180));
-    setReplaceDisplay(true);
-  };
-  const clear = () => {
-    setDisplay('0');
-    setStored(null);
-    setOperation(null);
-    setReplaceDisplay(false);
-  };
-
-  return (
-    <div className={`assessment-calculator${open ? ' open' : ''}`}>
-      <button
-        className="assessment-calculator-toggle"
-        type="button"
-        onClick={() => setOpen((current) => !current)}
-        aria-expanded={open}
-      >
-        {open ? copy.close : copy.calculator}
-      </button>
-      {open && (
-        <div className="assessment-calculator-panel">
-          <div className="assessment-calculator-title">
-            <span>{copy.calculator}</span><small>{copy.trigNote}</small>
-          </div>
-          <output>{display}</output>
-          <div className="assessment-calculator-keys">
-            <button type="button" onClick={clear}>C</button>
-            <button type="button" onClick={() => setDisplay((current) => current.length > 1 ? current.slice(0, -1) : '0')}>⌫</button>
-            <button type="button" onClick={() => unary('sqrt')}>√</button>
-            <button type="button" className="operator" onClick={() => chooseOperation('÷')}>÷</button>
-            <button type="button" onClick={() => unary('sin')}>sin</button>
-            <button type="button" onClick={() => unary('cos')}>cos</button>
-            <button type="button" onClick={() => unary('square')}>x²</button>
-            <button type="button" className="operator" onClick={() => chooseOperation('×')}>×</button>
-            {[7, 8, 9].map((number) => <button type="button" key={number} onClick={() => digit(String(number))}>{number}</button>)}
-            <button type="button" className="operator" onClick={() => chooseOperation('−')}>−</button>
-            {[4, 5, 6].map((number) => <button type="button" key={number} onClick={() => digit(String(number))}>{number}</button>)}
-            <button type="button" className="operator" onClick={() => chooseOperation('+')}>+</button>
-            {[1, 2, 3].map((number) => <button type="button" key={number} onClick={() => digit(String(number))}>{number}</button>)}
-            <button type="button" className="equals" onClick={equals}>=</button>
-            <button type="button" className="zero" onClick={() => digit('0')}>0</button>
-            <button type="button" onClick={decimal}>,</button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
 
 function AssessmentLanguageSwitch({
   language,
@@ -329,19 +223,33 @@ function AssessmentRunner({ assessment = 'mechanics', practice = false, particip
   const [submitting, setSubmitting] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [error, setError] = useState('');
+  const [preparing, setPreparing] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [fullscreen, setFullscreen] = useState(Boolean(document.fullscreenElement));
   const [violations, setViolations] = useState(0);
   const [penaltyPoints, setPenaltyPoints] = useState(0);
-  const [eventWarning, setEventWarning] = useState(false);
+  const [eventWarning, setEventWarning] = useState<{ type: string; at: number } | null>(null);
+  const [eventDelivery, setEventDelivery] = useState<'sending' | 'saved' | 'failed'>('sending');
   const autoSubmitted = useRef(false);
   const fullscreenWasUsed = useRef(false);
+  const manualCount = useRef<number | null>(null);
+  const visibilityEpisode = useRef<string | null>(null);
+  const visibilityReturn = useRef<string | null>(null);
+  const visibilityQueue = useRef<Promise<unknown>>(Promise.resolve());
   const lastEvent = useRef<Record<string, number>>({});
   const deadline = useRef(0);
 
   const active = data?.status === 'active' ? data : null;
   const submitted = data?.status === 'submitted' ? data : null;
+  const rules = data && 'policyVersion' in data && data.policyVersion === 1 ? <p>{copy.penaltyRules}</p> : <AssessmentPenaltyRules language={language} />;
   const canRestart = Boolean(submitted?.canRestart);
+
+  useEffect(() => {
+    if (data?.status !== 'submitted' && data?.status !== 'sealed') return;
+    // Wait for the result layout and quiz scroll lock to update.
+    const frame = window.requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [data?.status]);
 
   const changeLanguage = async (nextLanguage: AssessmentLanguage) => {
     if (nextLanguage === language) return;
@@ -456,7 +364,7 @@ function AssessmentRunner({ assessment = 'mechanics', practice = false, particip
       localStorage.setItem(STUDENT_STORAGE_KEY, JSON.stringify(student));
       setViolations('violationsCount' in json ? json.violationsCount : 0);
       setPenaltyPoints('penaltyPoints' in json ? json.penaltyPoints ?? 0 : 0);
-      setEventWarning(false);
+      setEventWarning(null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : copy.startError);
       if (document.fullscreenElement) void document.exitFullscreen();
@@ -466,26 +374,54 @@ function AssessmentRunner({ assessment = 'mechanics', practice = false, particip
   };
 
   const sendEvent = useCallback(
-    (eventType: string) => {
+    (eventType: string, visibilityId?: string) => {
       if (!active) return;
       const now = Date.now();
-      if (now - (lastEvent.current[eventType] || 0) < 1200) return;
-      lastEvent.current[eventType] = now;
-      setViolations((count) => count + 1);
-      setEventWarning(true);
-      void authFetch(endpoint, {
+      const category = assessmentEventCategory(eventType);
+      if (!visibilityId && now - (lastEvent.current[category] || 0) < 1200) return;
+      lastEvent.current[category] = now;
+      const returning = eventType === 'tab-visible';
+      if (!returning) { setViolations(count => count + 1); setEventWarning({ type: eventType, at: now }); setEventDelivery('sending'); }
+      const request = () => authFetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'event', eventType, student: studentRef.current, language }),
+        body: JSON.stringify({ action: 'event', eventType, visibilityId, student: studentRef.current, language }),
         keepalive: true,
       }).then(async response => {
-        if (!response.ok) return;
+        if (!response.ok) throw new Error();
         const payload = await response.json() as PenaltyInfo & { violationsCount?: number };
         if (typeof payload.penaltyPoints === 'number') setPenaltyPoints(payload.penaltyPoints);
-      }).catch(() => { /* The assessment must remain usable during a connection interruption. */ });
+        if (!returning) setEventDelivery('saved');
+        if (returning) { try { const key = `assessment-hidden:${active.attemptId}`; if (sessionStorage.getItem(key) === visibilityId) sessionStorage.removeItem(key); } catch { /* Storage unavailable. */ } }
+      }).catch(() => { if (!returning) setEventDelivery('failed'); visibilityReturn.current = null; });
+      if (visibilityId) visibilityQueue.current = visibilityQueue.current.then(request, request); else void request();
     },
     [active, authFetch, endpoint, language]
   );
+
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    let busy = false;
+    const timer = window.setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const response = await authFetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resume', student: studentRef.current, language }) });
+        if (!response.ok) return;
+        const payload = await response.json();
+        if (cancelled) return;
+        if (typeof payload.penaltyPoints === 'number') setPenaltyPoints(payload.penaltyPoints);
+        if (typeof payload.manualPenaltyCount === 'number') {
+          if (payload.manualPenaltyCount > (manualCount.current ?? active.manualPenaltyCount ?? 0)) { setEventWarning({ type: 'manual-penalty', at: Date.now() }); setEventDelivery('saved'); }
+          manualCount.current = payload.manualPenaltyCount;
+        }
+        if (typeof payload.violationsCount === 'number') setViolations(payload.violationsCount);
+      } catch { /* The visible save/event status handles connection failures. */ }
+      finally { busy = false; }
+    }, 3000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [active, authFetch, endpoint, language]);
 
   const submit = useCallback(
     async (automatic = false) => {
@@ -527,7 +463,22 @@ function AssessmentRunner({ assessment = 'mechanics', practice = false, particip
 
   useEffect(() => {
     if (!active) return;
-    const onVisibility = () => document.hidden && sendEvent('tab-hidden');
+    const key = `assessment-hidden:${active.attemptId}`;
+    if (!visibilityEpisode.current && !visibilityReturn.current) { try { visibilityEpisode.current = sessionStorage.getItem(key); } catch { /* Storage unavailable. */ } }
+    const onVisibility = () => {
+      if (document.hidden) {
+        if (!visibilityEpisode.current) {
+          const id = crypto.randomUUID(); visibilityEpisode.current = id;
+          try { sessionStorage.setItem(key, id); } catch { /* Storage unavailable. */ }
+          sendEvent('tab-hidden', id);
+        }
+      } else if (visibilityEpisode.current && visibilityReturn.current !== visibilityEpisode.current) {
+        const id = visibilityEpisode.current; visibilityReturn.current = id;
+        visibilityEpisode.current = null;
+        sendEvent('tab-visible', id);
+      }
+    };
+    onVisibility();
     const onFullscreen = () => {
       const isFullscreen = Boolean(document.fullscreenElement);
       setFullscreen(isFullscreen);
@@ -537,6 +488,13 @@ function AssessmentRunner({ assessment = 'mechanics', practice = false, particip
     const block = (event: Event, type: string) => {
       event.preventDefault();
       sendEvent(type);
+    };
+    const onSelection = () => {
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed || !selection.toString().trim()) return;
+      const node = selection.anchorNode;
+      const element = node instanceof Element ? node : node?.parentElement;
+      if (element?.closest('.assessment-task') && !element.closest('input, textarea, button')) { sendEvent('selection'); selection.removeAllRanges(); }
     };
     const onCopy = (event: ClipboardEvent) => block(event, 'copy');
     const onCut = (event: ClipboardEvent) => block(event, 'cut');
@@ -555,6 +513,8 @@ function AssessmentRunner({ assessment = 'mechanics', practice = false, particip
     window.history.pushState({ mechanicsAssessmentActive: true }, '');
     document.addEventListener('visibilitychange', onVisibility);
     document.addEventListener('fullscreenchange', onFullscreen);
+    document.addEventListener('pointerup', onSelection);
+    document.addEventListener('keyup', onSelection);
     document.addEventListener('copy', onCopy);
     document.addEventListener('cut', onCut);
     document.addEventListener('paste', onPaste);
@@ -565,6 +525,8 @@ function AssessmentRunner({ assessment = 'mechanics', practice = false, particip
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       document.removeEventListener('fullscreenchange', onFullscreen);
+      document.removeEventListener('pointerup', onSelection);
+      document.removeEventListener('keyup', onSelection);
       document.removeEventListener('copy', onCopy);
       document.removeEventListener('cut', onCut);
       document.removeEventListener('paste', onPaste);
@@ -626,21 +588,21 @@ function AssessmentRunner({ assessment = 'mechanics', practice = false, particip
       <AssessmentLanguageSwitch language={language} onChange={changeLanguage} />
       {data.status === 'sealed' && <>
         <span className="assessment-kicker">{copy.finalGrade}</span>
-        <h1>{data.policyVersion === 1 ? `${data.finalPercent ?? 0}%` : `${data.score} ${copy.scoreJoin} ${data.maxScore}`}</h1>
+        <h1>{data.policyVersion ? `${data.finalPercent ?? 0}%` : `${data.score} ${copy.scoreJoin} ${data.maxScore}`}</h1>
         {midterm && <p>{copy.finalGrade}: <strong>{Math.round((data.finalPercent ?? data.score / data.maxScore * 100) * .8) / 10} / 8</strong></p>}
         {molecular && <p>{copy.finalGrade}: <strong>{Math.round((data.finalPercent ?? data.score / data.maxScore * 100) * data.maxScore) / 100} / {data.maxScore}</strong></p>}
-        {data.policyVersion === 1 && <p>{data.score} {copy.scoreJoin} {data.maxScore} · {language === 'kk' ? 'балл' : 'баллов'}</p>}
+        {Boolean(data.policyVersion) && <p>{data.score} {copy.scoreJoin} {data.maxScore} · {language === 'kk' ? 'балл' : 'баллов'}</p>}
         <p>{data.late ? copy.late : copy.saved}</p>
-        {data.policyVersion === 1 && <div className="assessment-policy-note"><p>{copy.deduction}: {data.penaltyPoints ?? 0} п. п.</p>{data.waiverReason && <p>{copy.penaltyWaived}: {data.waiverReason}</p>}</div>}
+        {Boolean(data.policyVersion) && <div className="assessment-policy-note"><p>{copy.deduction}: {data.penaltyPoints ?? 0} п. п.</p>{data.waiverReason && <p>{copy.penaltyWaived}: {data.waiverReason}</p>}</div>}
       </>}
       {data.status === 'locked' && <h1>{language === 'kk' ? 'Кіру жабық' : 'Доступ закрыт'}</h1>}
-      <p>{language === 'kk' ? 'Тапсырмалар, дұрыс жауаптар және талдау оқытушы белгілеген уақытқа дейін жабық.' : 'Задания, правильные ответы и разбор закрыты до срока, указанного преподавателем.'}</p>
+      <p>{data.status==='sealed'&&data.answersAccess==='pro'?(language==='kk'?'Basic және Lite тарифтерінде тек қорытынды баға қолжетімді.':'В Basic и Lite доступна только итоговая оценка.'):(language === 'kk' ? 'Тапсырмалар, дұрыс жауаптар және талдау оқытушы белгілеген уақытқа дейін жабық.' : 'Задания, правильные ответы и разбор закрыты до срока, указанного преподавателем.')}</p>
       {data.status === 'sealed' && data.student && <p>{data.student.lastName} {data.student.firstName} · {data.student.group}</p>}
-      {data.status === 'sealed' && data.revealAt && <div className="assessment-release-date">
+      {data.status === 'sealed' && data.answersAccess!=='pro' && data.revealAt && <div className="assessment-release-date">
         <span>{language === 'kk' ? 'Дұрыс жауаптар және талдау ашылады' : 'Правильные ответы и разбор откроются'}</span>
         <time dateTime={data.revealAt}>{new Date(data.revealAt).toLocaleDateString(language === 'kk' ? 'kk-KZ' : 'ru-RU')} · {new Date(data.revealAt).toLocaleTimeString(language === 'kk' ? 'kk-KZ' : 'ru-RU', { hour: '2-digit', minute: '2-digit' })}</time>
       </div>}
-      {data.status === 'sealed' && !data.revealAt && <p>{language === 'kk' ? 'Оқытушы ашылатын күнді кейінірек белгілейді.' : 'Преподаватель назначит дату открытия позже.'}</p>}
+      {data.status === 'sealed' && data.answersAccess!=='pro' && !data.revealAt && <p>{language === 'kk' ? 'Оқытушы ашылатын күнді кейінірек белгілейді.' : 'Преподаватель назначит дату открытия позже.'}</p>}
     </section></main>;
   }
 
@@ -650,15 +612,15 @@ function AssessmentRunner({ assessment = 'mechanics', practice = false, particip
         <section className="assessment-result">
           <AssessmentLanguageSwitch language={language} onChange={changeLanguage} />
           <span className="assessment-kicker">{copy.completed}</span>
-          <h1>{submitted.policyVersion === 1 ? `${submitted.finalPercent ?? 0}%` : `${submitted.score} ${copy.scoreJoin} ${submitted.maxScore}`}</h1>
+          <h1>{submitted.policyVersion ? `${submitted.finalPercent ?? 0}%` : `${submitted.score} ${copy.scoreJoin} ${submitted.maxScore}`}</h1>
           {midterm && <p>{copy.finalGrade}: <strong>{Math.round((submitted.finalPercent ?? submitted.score / 8 * 100) * .8) / 10} / 8</strong></p>}
           {molecular && <p>{copy.finalGrade}: <strong>{Math.round((submitted.finalPercent ?? submitted.score / submitted.maxScore * 100) * submitted.maxScore) / 100} / {submitted.maxScore}</strong></p>}
-          {submitted.policyVersion === 1 && <p>{submitted.score} {copy.scoreJoin} {submitted.maxScore} · {midterm || molecular ? (language === 'kk' ? 'балл' : 'баллов') : copy.task.toLocaleLowerCase()}</p>}
+          {Boolean(submitted.policyVersion) && <p>{submitted.score} {copy.scoreJoin} {submitted.maxScore} · {midterm || molecular ? (language === 'kk' ? 'балл' : 'баллов') : copy.task.toLocaleLowerCase()}</p>}
           <p className="assessment-result-lead">
             {submitted.late ? copy.late : copy.saved}
           </p>
           <div className="assessment-policy-note">
-            {submitted.policyVersion === 1 ? <><p>{copy.finalGrade}: <b>{submitted.finalPercent ?? 0}%</b> · {copy.deduction}: {submitted.penaltyPoints ?? 0} п. п.</p>{submitted.waiverReason && <p>{copy.penaltyWaived}: {submitted.waiverReason}</p>}<p>{copy.penaltyRules}</p></> : <p>{copy.legacyRules}</p>}
+            {submitted.policyVersion ? <><p>{copy.finalGrade}: <b>{submitted.finalPercent ?? 0}%</b> · {copy.deduction}: {submitted.penaltyPoints ?? 0} п. п.</p>{submitted.waiverReason && <p>{copy.penaltyWaived}: {submitted.waiverReason}</p>}{rules}</> : <p>{copy.legacyRules}</p>}
           </div>
           {submitted.student && (
             <p className="assessment-student-summary">
@@ -719,7 +681,7 @@ function AssessmentRunner({ assessment = 'mechanics', practice = false, particip
           <div className="assessment-rules">
             {copy.rules.map((rule, index) => <div key={rule}><strong>{String(index + 1).padStart(2, '0')}</strong><span>{index === 2 ? <b>{rule}</b> : rule}</span></div>)}
           </div>
-          <p className="assessment-policy-note">{copy.penaltyRules}</p>
+          <div className="assessment-policy-note">{rules}</div>
           </div>
           <div className="assessment-entry-form">
           <h2>{copy.formTitle}</h2>
@@ -756,8 +718,9 @@ function AssessmentRunner({ assessment = 'mechanics', practice = false, particip
             </label>
           </div>
           {error && <p className="assessment-error">{error}</p>}
-          <button className="assessment-primary" onClick={start} disabled={loading || !completeStudent(student)}>{copy.start}</button>
+          <button className="assessment-primary" onClick={() => setPreparing(true)} disabled={loading || !completeStudent(student)}>{copy.start}</button>
           <small>{copy.consent}</small>
+          {preparing && <AssessmentPreparation language={language} onConfirm={() => { setPreparing(false); void start(); }} />}
           </div>
           </div>
         </section>
@@ -791,9 +754,8 @@ function AssessmentRunner({ assessment = 'mechanics', practice = false, particip
 
       <section className="assessment-tasks">
         <div className="assessment-policy-note" role={eventWarning ? 'status' : undefined}>
-          {eventWarning && <p><b>{active.policyVersion === 1 ? copy.eventWarning : copy.legacyRules}</b></p>}
-          <p>{active.policyVersion === 1 ? copy.penaltyRules : copy.legacyRules}</p>
-          {active.policyVersion === 1 && <p>{copy.deduction}: <b>{penaltyPoints} п. п.</b></p>}
+          {active.policyVersion ? rules : <p>{copy.legacyRules}</p>}
+          {Boolean(active.policyVersion) && <p>{copy.deduction}: <b>{penaltyPoints} п. п.</b></p>}
         </div>
         {active.tasks.map((task) => (
           <article className="assessment-task" key={task.id}>
@@ -847,6 +809,13 @@ function AssessmentRunner({ assessment = 'mechanics', practice = false, particip
         <button className="assessment-primary" onClick={() => setConfirmSubmit(true)} disabled={submitting}>{copy.finish}</button>
       </div>
 
+      {eventWarning && <aside className="assessment-event-alert" role="alert" key={eventWarning.at}>
+        <strong>{language === 'kk' ? 'НАЗАР АУДАРЫҢЫЗ: ЕРЕЖЕ БҰЗУ ОҚИҒАСЫ' : 'ВНИМАНИЕ: СОБЫТИЕ НАРУШЕНИЯ'}</strong>
+        <p>{EVENT_LABELS[language][eventWarning.type as keyof typeof EVENT_LABELS.ru] ?? eventWarning.type}</p>
+        <p>{eventDelivery === 'failed' ? (language === 'kk' ? 'Сервермен байланыс жоқ. Оқытушыға хабарласыңыз.' : 'Нет подтверждения сервера. Сообщите преподавателю о сбое связи.') : eventDelivery === 'sending' ? (language === 'kk' ? 'Серверге жіберілуде…' : 'Отправляем событие преподавателю…') : (language === 'kk' ? 'Оқиға журналда сақталды.' : 'Событие сохранено в журнале преподавателя.')}</p>
+        <b>{copy.deduction}: −{penaltyPoints} {language === 'kk' ? 'п. т.' : 'п. п.'}</b>
+        <button type="button" onClick={() => setEventWarning(null)}>{language === 'kk' ? 'Түсіндім, жалғастыру' : 'Понятно, продолжить работу'}</button>
+      </aside>}
       <AssessmentCalculator language={language} />
 
       {confirmSubmit && (
@@ -855,7 +824,7 @@ function AssessmentRunner({ assessment = 'mechanics', practice = false, particip
             <span className="assessment-kicker">{copy.confirmation}</span>
             <h2 id="submit-title">{copy.sendQuestion}</h2>
             <p>{answeredFields < totalFields ? copy.filledFields(answeredFields, totalFields) : copy.allFilled} {copy.cannotReturn}</p>
-            <p>{active.policyVersion === 1 ? `${copy.deduction}: ${penaltyPoints} п. п. (макс. 10).` : copy.legacyRules}</p>
+            <p>{active.policyVersion ? `${copy.deduction}: ${penaltyPoints} п. п. (макс. 100).` : copy.legacyRules}</p>
             <div className="assessment-modal-actions">
               <button onClick={() => setConfirmSubmit(false)} disabled={submitting}>{copy.continue}</button>
               <button className="assessment-primary" onClick={() => void submit(false)} disabled={submitting}>{submitting ? copy.sending : copy.send}</button>

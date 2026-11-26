@@ -1,3 +1,4 @@
+import LabPageHeader from '../../components/LabPageHeader'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import StudentIdentityForm from '../../components/StudentIdentityForm'
@@ -227,8 +228,8 @@ function Experiment({ variant, student, canMonitor, canUsePro, custom = false, m
         </div>
         <div className="cd-actions"><button type="button" className="cd-primary" disabled={!canUsePro || state.phase !== 'complete'} title={!canUsePro ? 'Запись в электронную таблицу доступна с PRO. Отсчёты можно переписать в тетрадь.' : undefined} onClick={record}>Записать отсчёты <span className="atwood-pro-badge">PRO</span></button><button type="button" onClick={reset}>Сбросить</button></div>
       </div>
-  return <main className="atwood-page cd-page"><div className="atwood-container cd-container">
-    <header className="atwood-header cd-header"><div className="atwood-eyebrow">ИНТЕРАКТИВНАЯ ЛАБОРАТОРИЯ №5</div><h1>Метод Клемана—Дезорма</h1></header>
+  return <main className="atwood-page lab-page-shell cd-page"><div className="atwood-container cd-container">
+    <LabPageHeader number={5} title="Метод Клемана—Дезорма"/>
     {notification && <LabToast key={notification.id} message={notification.message}/>}
     <div className="atwood-grid cd-experiment-grid">
       <section className="atwood-card atwood-simulation-card cd-panel cd-apparatus-panel"><div className="atwood-scene-heading cd-panel-title"><h2 className="atwood-card-title"><span>1</span> Схема установки</h2><button type="button" className="cd-zoom" onClick={() => setZoom(z => !z)} aria-pressed={zoom}>{zoom ? 'Вся установка' : 'Увеличить манометр'}</button></div><Apparatus state={state} variant={variant} act={act} zoom={zoom} showReadings={canUsePro}/>{canUsePro && <div className="cd-levels"><span>Левое колено: <b>{f(reading.left)} мм</b></span><span>Правое колено: <b>{f(reading.right)} мм</b></span></div>}{mobileLayout && liveControls}</section>

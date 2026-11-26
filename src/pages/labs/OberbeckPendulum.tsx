@@ -1,3 +1,4 @@
+import LabPageHeader from '../../components/LabPageHeader'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
@@ -176,8 +177,8 @@ function OberbeckSimulation({ variant, variantCode, student, isPro, canMonitor, 
   const runButtons = <div className="atwood-control-buttons"><button className="atwood-primary" disabled={finished} onClick={toggleRun}>{running ? 'Пауза' : time > 0 ? 'Продолжить' : 'Запустить'}</button><button className="atwood-secondary" onClick={reset}>Сбросить</button></div>
   const timeReadout = <div className="atwood-time-row"><span>Время: <strong>{time.toFixed(4)} с</strong></span><span>Путь: <strong>{(travel * 100).toFixed(1)} см</strong></span></div>
 
-  return <main className="atwood-page oberbeck-page"><div className="atwood-container">
-    <header className="atwood-header"><div className="atwood-eyebrow">ИНТЕРАКТИВНАЯ ЛАБОРАТОРИЯ №4</div><h1>Маятник Обербека</h1></header>
+  return <main className="atwood-page lab-page-shell oberbeck-page"><div className="atwood-container">
+    <LabPageHeader number={4} title="Маятник Обербека"/>
     {student && <div className="ob-student-heading"><span>{student.lastName} {student.firstName} · {student.group}</span><strong title={variantCode ? `Код работы: ${variantCode}` : undefined}>Вариант {student.variantNumber ? `№ ${student.variantNumber}` : variantCode}</strong><Link to={user ? '/account' : '/student/profile?from=oberbeck'}>Мой профиль</Link></div>}
     {custom && <p className="ob-manual-notice" role="status">Ручной режим сверки. Показаны введённые параметры; сохранённый вариант студента не изменён. Схема условная, не в масштабе.</p>}
     <section className="atwood-grid">

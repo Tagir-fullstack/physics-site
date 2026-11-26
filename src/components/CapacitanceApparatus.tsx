@@ -1,19 +1,29 @@
-import { CAP_LABELS, capValue, type CapState, type CapVariant } from '../lib/capacitance'
+import { type CapAction, type CapState, type CapVariant } from '../lib/capacitance'
+import CapacitanceSockets from './CapacitanceSockets'
 import { capFormat } from './CapacitanceReport'
-function Meter({ x, label, value, max, digital, overload }: { x: number; label: string; value: number; max: number; digital: boolean; overload?: boolean }) {
+
+function Meter({ label, description, value, max, digital, overload, held, busy }: { label: string; description: string; value: number; max: number; digital: boolean; overload?: boolean; held?: boolean; busy?: boolean }) {
   const angle = (-160 + Math.min(1,Math.max(0,value/max))*140)*Math.PI/180
-  return <g transform={`translate(${x} 55)`}><rect width="245" height="160" rx="10" fill="var(--cd-bg)" stroke="currentColor"/><text x="122" y="26" textAnchor="middle">{label}</text><path d="M32 112 A96 96 0 0 1 213 112" fill="none" stroke="currentColor" opacity=".4"/>{Array.from({length:21},(_,i)=>{const a=(-160+i*7)*Math.PI/180;return <g key={i}><path d={`M${122+88*Math.cos(a)} ${145+88*Math.sin(a)}L${122+98*Math.cos(a)} ${145+98*Math.sin(a)}`} stroke="currentColor"/>{i%5===0&&<text x={122+72*Math.cos(a)} y={149+72*Math.sin(a)} textAnchor="middle" fontSize="12">{capFormat(i/20*max,2)}</text>}</g>})}<path d={`M122 145L${122+90*Math.cos(angle)} ${145+90*Math.sin(angle)}`} stroke="var(--cd-blue)" strokeWidth="3"/><circle cx="122" cy="145" r="4" fill="currentColor"/>{digital && <g><rect x="72" y="111" width="103" height="23" rx="4" fill="var(--cd-inset)"/><text x="122" y="128" textAnchor="middle" fontSize="17" fill="var(--cd-blue)">{overload ? 'OL' : `${capFormat(value,3)} В`}</text></g>}</g>
+  return <section className="cap-meter" aria-label={`${label}: ${description}`}>
+    <header><strong>{label}</strong><span>{description}</span></header>
+    <svg viewBox="0 30 245 125" role="img" aria-label={`Аналоговая шкала ${label}, от 0 до ${max} В${overload?', перегрузка':''}`}>
+      <g fill="currentColor" fontFamily="Radiant, Arial, sans-serif" fontSize="12">
+        {Array.from({length:21},(_,i)=>{const a=(-160+i*7)*Math.PI/180;return <g key={i}><path d={`M${122+88*Math.cos(a)} ${145+88*Math.sin(a)}L${122+98*Math.cos(a)} ${145+98*Math.sin(a)}`} stroke="currentColor"/>{i%5===0&&<text x={122+72*Math.cos(a)} y={149+72*Math.sin(a)} textAnchor="middle">{capFormat(i/20*max,2)}</text>}</g>})}
+        <path className="cap-meter-needle" d={`M122 145L${122+90*Math.cos(angle)} ${145+90*Math.sin(angle)}`} stroke="var(--cd-blue)" strokeWidth="3"/>
+        <circle cx="122" cy="145" r="4" fill="currentColor"/>
+      </g>
+    </svg>
+    <div className="cap-meter-status">{digital && <output className="cap-meter-digital" aria-label={`Цифровое показание ${label}`}>{overload?'OL':capFormat(value,3)}<small> В</small></output>}
+    <span>{overload?'Перегрузка':busy?'Измерение…':held?'Максимум удерживается':'0–'+max+' В'}</span></div>
+  </section>
 }
-export default function CapacitanceApparatus({ state:s, variant:v, digital, focus = 'circuit' }: { state: CapState; variant: CapVariant; digital: boolean; focus?: 'circuit'|'v1'|'v2' }) {
-  const input = s.power ? s.position === 'A' ? s.charge/capValue(v,s.mode) : 0 : 0
-  const capacitor = (x:number,y:number,label:string) => <g><path d={`M${x} ${y-35}V${y-7}M${x} ${y+7}V${y+35}M${x-22} ${y-7}H${x+22}M${x-22} ${y+7}H${x+22}`} fill="none" stroke="currentColor" strokeWidth="3"/><text x={x+31} y={y+5} fontSize="16">{label}</text></g>
-  return <svg className="cap-apparatus" viewBox={focus==='v1'?'35 40 275 190':focus==='v2'?'450 40 275 190':'0 0 760 540'} role="img" aria-label={`Моноблок: ${CAP_LABELS[s.mode]}, питание ${s.power?'включено':'выключено'}, ключ ${s.position}, сброс ${s.reset?'замкнут':'разомкнут'}. V1: шкала ${input>2?15:2} В; V2: шкала ${s.output>1?10:1} В.`}>
-    <g fill="currentColor" fontFamily="Radiant, Arial, sans-serif" fontSize="17"><Meter x={50} label="V₁ · Напряжение зарядки" value={input} max={input>2?15:2} digital={digital}/><Meter x={465} label="V₂ · Интегратор тока" value={s.power?s.output:0} max={s.output>1?10:1} digital={digital} overload={s.overload}/>
-    <g stroke="currentColor" strokeWidth="2" fill="none"><path d="M90 310V265H260M90 390V470H675V390M340 265H475V350H515"/><circle cx="90" cy="350" r="40"/><path d="M78 340H102M90 328V352M80 369H100"/><circle cx="300" cy="295" r="4"/><circle cx="260" cy="265" r="4"/><circle cx="340" cy="265" r="4"/><path d={s.position==='A'?'M300 295L263 267':'M300 295L337 267'} stroke="var(--cd-blue)" strokeWidth="4"/><path d="M300 300V330"/>
-    <rect x="515" y="310" width="160" height="80" rx="8"/><path d="M515 350V265H550V250M640 250V265H675V350"/><path d={s.reset?'M550 250H640':'M550 250L625 223'} stroke="var(--cd-blue)" strokeWidth="3"/>
-    <path d={s.mode==='parallel'?'M250 365V330H350V365M250 435V470H350V435':s.mode==='series'?'M300 400V395M300 465V470':'M300 330V365M300 435V470'}/></g>
-    <text x="90" y="420" textAnchor="middle">0…15 В</text><text x="254" y="251">A</text><text x="338" y="251">B</text><text x="225" y="310">Ключ</text><text x="595" y="343" textAnchor="middle">Интегратор</text><text x="595" y="370" textAnchor="middle">q = kUинт</text><text x="592" y="233" textAnchor="middle">Сброс</text>
-    {s.mode==='parallel'?<>{capacitor(250,400,'Cₓ₁')}{capacitor(350,400,'Cₓ₂')}</>:s.mode==='series'?<>{capacitor(300,365,'Cₓ₁')}{capacitor(300,430,'Cₓ₂')}</>:capacitor(300,400,s.mode==='reference'?`Cэ = ${capFormat(v.reference)} мкФ`:s.mode==='c1'?'Cₓ₁':'Cₓ₂')}
-    <circle cx="55" cy="505" r="6" fill={s.power?'var(--cd-blue)':'currentColor'}/><text x="73" y="511">Сеть {s.power?'включена':'выключена'}</text><text x="710" y="511" textAnchor="end" fill={s.overload?'#ee7668':'currentColor'}>{s.overload?'Перегрузка · повторите при меньшем U':s.position==='A'?'Заряд конденсатора':'Разряд через интегратор'}</text></g>
-  </svg>
+export default function CapacitanceApparatus({ state:s, variant:v, digital, focus = 'circuit', onAction }: { state: CapState; variant: CapVariant; digital: boolean; focus?: 'circuit'|'v1'|'v2'; onAction: (action: CapAction) => void }) {
+  const input = s.power ? s.voltage : 0
+  return <div className={`cap-apparatus cap-bench cap-bench--${focus}`}>
+    <div className="cap-instrument-row">
+      <div className="cap-instrument-v1"><Meter label="V₁" description="Заряд" value={input} max={input>2?15:2} digital={digital}/></div>
+      <div className="cap-instrument-v2"><Meter label="V₂" description="Интегратор" value={s.power?s.output:0} max={s.output>1?10:1} digital={digital} overload={s.overload} held={s.discharged} busy={s.targetOutput!==null}/></div>
+    </div>
+    <CapacitanceSockets state={s} variant={v} onAction={onAction}/>
+  </div>
 }

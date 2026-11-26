@@ -1118,3 +1118,76 @@
 .a11y-light-theme .assessment-shell .assessment-rules strong { color: var(--assessment-accent) !important; }
 
 .assessment-shell .assessment-timer:not(.urgent) strong { color: var(--assessment-accent) !important; }
+
+/* Persistent, explicit event feedback in the assessment's existing palette. */
+.assessment-event-alert {
+  position: fixed; z-index: 1500; top: max(16px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  width: min(520px, calc(100vw - 24px)); max-height: 70dvh; overflow: auto;
+  padding: 18px; border: 2px solid #ff7878; border-radius: 14px;
+  background: #510f17; color: #fff; box-shadow: 0 12px 48px #0009;
+}
+.assessment-event-alert > strong { font-size: 1rem; letter-spacing: .025em; }
+.assessment-event-alert p { margin: 8px 0; font-size: .9rem; }
+.assessment-event-alert button { display: block; width: 100%; min-height: 44px; margin-top: 12px; border: 1px solid #ffb4b4; border-radius: 8px; background: #fff; color: #710d1b; font: inherit; font-weight: 600; cursor: pointer; }
+.assessment-calculator-expression { min-height: 24px; text-align: right; color: var(--assessment-solid); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.assessment-calculator-keys .operator[aria-pressed="true"] { outline: 2px solid var(--assessment-solid); outline-offset: -3px; font-weight: 800; }
+.assessment-calculator-panel { max-height: calc(100dvh - 100px); overflow-y: auto; }
+.assessment-calculator-history { margin-top: 12px; font-size: .8rem; }
+.assessment-calculator-history summary { cursor: pointer; min-height: 32px; }
+.assessment-calculator-history ol { padding: 0; margin: 0; list-style: none; max-height: 110px; overflow-y: auto; }
+.assessment-calculator-history li { padding: 6px 0; border-top: 1px solid #8884; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.assessment-task p { user-select: text; -webkit-user-select: text; }
+.a11y-light-theme .assessment-event-alert { background: #fff0f0 !important; color: #8b1020 !important; border-color: #b42332 !important; }
+
+/* Closing is always available without a browser or system gesture. */
+.assessment-calculator-title { position: sticky; top: -1rem; z-index: 2; align-items: center; gap: 10px; margin: -1rem -1rem .75rem; padding: 12px 16px; background: #141414; border-bottom: 1px solid #8884; }
+.assessment-calculator-title > div { min-width: 0; display: grid; gap: 4px; }
+.assessment-calculator-title small { font-size: .72rem; color: #bcbcbc; }
+.assessment-calculator-close { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 100px; min-height: 48px; padding: 8px 12px; flex-shrink: 0; border: 1px solid var(--assessment-accent); border-radius: 10px; background: var(--assessment-solid); color: #161616; font: inherit; font-weight: 700; cursor: pointer; }
+.assessment-calculator.open .assessment-calculator-toggle { width: 100%; min-height: 48px; background: var(--assessment-solid); color: #161616; font-weight: 700; }
+.assessment-calculator-panel { overscroll-behavior-y: contain; scroll-padding-top: 90px; }
+.assessment-calculator-warning { margin: 0 0 10px; padding: 10px 12px; border-radius: 8px; font-size: .82rem; line-height: 1.4; }
+.assessment-calculator-warning strong { display: block; }
+.a11y-light-theme .assessment-calculator-title { background: #fff !important; }
+.a11y-light-theme .assessment-calculator.open .assessment-calculator-toggle { background: var(--assessment-solid) !important; color: #161616 !important; }
+.assessment-calculator :is(.assessment-calculator-close, .assessment-calculator-toggle):focus-visible { outline: 3px solid var(--assessment-accent); outline-offset: 3px; }
+
+/* The same saturated warning red in both themes. */
+.assessment-shell :is(.assessment-event-alert, .assessment-policy-note, .assessment-error, .assessment-calculator-warning),
+.a11y-light-theme .assessment-shell :is(.assessment-event-alert, .assessment-policy-note, .assessment-error, .assessment-calculator-warning),
+.assessment-shell .assessment-calculator output[data-error="true"] {
+  background: #d51b30 !important; color: #fff !important; border-color: #ff4355 !important;
+}
+.assessment-shell :is(.assessment-event-alert, .assessment-policy-note, .assessment-calculator-warning) :is(p, strong, b),
+.a11y-light-theme .assessment-shell :is(.assessment-event-alert, .assessment-policy-note, .assessment-calculator-warning) :is(p, strong, b) { color: #fff !important; }
+/* Keep close controls above the site header on short phone screens. */
+.assessment-calculator.open { z-index: 1003; }
+.assessment-modal { z-index: 1400; }
+
+/* Five rows of keys keep every operation within a phone viewport. */
+.assessment-calculator { gap: 8px; bottom: max(8px, env(safe-area-inset-bottom)); }
+.assessment-calculator-panel { padding: 12px; max-height: calc(100dvh - 80px - env(safe-area-inset-bottom)); }
+.assessment-calculator-title { top: -12px; margin: -12px -12px 8px; padding: 8px 12px; }
+.assessment-calculator-close { min-height: 44px; padding: 6px 10px; }
+.assessment-calculator-warning { padding: 8px 10px; margin: 0 0 6px; font-size: .8rem; line-height: 1.3; }
+.assessment-calculator-expression { min-height: 18px; font-size: .8rem; line-height: 18px; }
+.assessment-calculator output { min-height: 44px; padding: 4px 10px; margin-bottom: 8px; font-size: 1.6rem; }
+.assessment-calculator-keys { display: flex; flex-direction: column; gap: 6px; }
+.assessment-calculator-scientific { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.assessment-calculator-numeric { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.assessment-calculator-keys button { min-height: 44px; padding: 4px; }
+.assessment-calculator-keys .equals { grid-row: auto; }
+.assessment-calculator-history { position: relative; margin-top: 6px; }
+.assessment-calculator-history summary { display: list-item; min-height: 36px; padding: 8px 0; cursor: pointer; }
+.assessment-calculator-history ol { position: absolute; bottom: 100%; left: 0; right: 0; z-index: 3; max-height: min(200px, 35dvh); padding: 8px 12px; border: 1px solid #777; border-radius: 10px; background: #202020; color: #fff; box-shadow: 0 6px 24px #0006; }
+.assessment-calculator-history ol:empty { display: none; }
+.a11y-light-theme .assessment-calculator-history ol { background: #fff !important; color: #171717 !important; }
+@media (max-width: 720px) {
+  .assessment-calculator.open { right: max(8px, env(safe-area-inset-right)); left: max(8px, env(safe-area-inset-left)); width: auto; }
+  .assessment-calculator-panel { width: min(360px, 100%); }
+  .assessment-calculator.open .assessment-calculator-toggle { width: min(360px, 100%); min-height: 44px; padding: 8px 12px; }
+}
+@media (max-height: 600px) {
+  .assessment-calculator.open .assessment-calculator-toggle { display: none; }
+  .assessment-calculator-panel { max-height: calc(100dvh - 16px - env(safe-area-inset-bottom)); }
+}

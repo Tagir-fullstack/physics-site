@@ -1,3 +1,5 @@
+import { metric } from '@vercel/functions'
+import { visibilityMetadata } from './assessmentVisibility.js'
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { and, desc, eq, isNull, sql as drizzleSql } from 'drizzle-orm'
@@ -238,8 +240,8 @@ export async function handleSessionRequest(req: VercelRequest, res: VercelRespon
     if (!period) { res.status(404).json({ error: 'Период не найден.' }); return true }
     await finalizeExpiredSessionAttempts(period.key, engine)
     const sessions = await db.select().from(schema.assessmentSessions).where(eq(schema.assessmentSessions.periodKey, period.key)).orderBy(desc(schema.assessmentSessions.createdAt))
-    const members = await db.select({ member: schema.assessmentParticipants, submittedAt: schema.assessmentAttempts.submittedAt }).from(schema.assessmentParticipants).innerJoin(schema.assessmentSessions, eq(schema.assessmentParticipants.sessionId, schema.assessmentSessions.id)).leftJoin(schema.assessmentAttempts, drizzleSql`${schema.assessmentAttempts.clerkUserId}='session_'||${schema.assessmentParticipants.id}::text and ${schema.assessmentAttempts.assessmentKey}=${schema.assessmentSessions.periodKey}||'-s-'||${schema.assessmentSessions.id}::text`).where(eq(schema.assessmentSessions.periodKey, period.key))
-    res.status(200).json({ serverNow: new Date().toISOString(), ...(await accessSettings(period.key, testId)), sessions: sessions.map(s => ({ ...s, participants: members.filter(m => m.member.sessionId === s.id).map(({ member: m, submittedAt }) => ({ id: m.id, student: m.student, status: m.status, submittedAt, joinedAt: m.joinedAt, extraSeconds: m.extraSeconds, extensionReason: m.extensionReason, expiresAt: sessionDeadline(s, m) })) })) }); return true
+    const members = await db.select({ member: schema.assessmentParticipants, attemptId: schema.assessmentAttempts.id, submittedAt: schema.assessmentAttempts.submittedAt }).from(schema.assessmentParticipants).innerJoin(schema.assessmentSessions, eq(schema.assessmentParticipants.sessionId, schema.assessmentSessions.id)).leftJoin(schema.assessmentAttempts, drizzleSql`${schema.assessmentAttempts.clerkUserId}='session_'||${schema.assessmentParticipants.id}::text and ${schema.assessmentAttempts.assessmentKey}=${schema.assessmentSessions.periodKey}||'-s-'||${schema.assessmentSessions.id}::text`).where(eq(schema.assessmentSessions.periodKey, period.key))
+    res.status(200).json({ serverNow: new Date().toISOString(), ...(await accessSettings(period.key, testId)), sessions: sessions.map(s => ({ ...s, participants: members.filter(m => m.member.sessionId === s.id).map(({ member: m, submittedAt, attemptId }) => ({ id: m.id, attemptId, student: m.student, status: m.status, submittedAt, joinedAt: m.joinedAt, extraSeconds: m.extraSeconds, extensionReason: m.extensionReason, expiresAt: sessionDeadline(s, m) })) })) }); return true
   }
   if (req.method === 'POST' && adminActions.has(String(body.action))) {
     if (!isAdmin(user) || !req.headers.authorization?.startsWith('Bearer ') || !sameOrigin(req)) { res.status(403).json({ error: 'Нужна подтверждённая сессия администратора.' }); return true }
@@ -309,7 +311,7 @@ export async function handleSessionRequest(req: VercelRequest, res: VercelRespon
   let attempt = await existingAttempt(s, m)
   if (!attempt && Date.now() < deadline.getTime()) {
     for (let tries = 0; tries < 8 && !attempt; tries++) {
-      const variant = { ...engine.create(), student: m.student, penaltyPolicy: { version: 1 }, examSessionId: s.id, examParticipantId: m.id }
+      const variant = { ...engine.create(), student: m.student, penaltyPolicy: { version: 2 }, examSessionId: s.id, examParticipantId: m.id }
       await sql.transaction([
         sql`select id from assessment_sessions where id=${s.id}::uuid for update`,
         sql`insert into assessment_attempts(assessment_key,clerk_user_id,variant_code,variant_fingerprint,variant_data,started_at,expires_at,violations)
@@ -334,12 +336,13 @@ export async function handleSessionRequest(req: VercelRequest, res: VercelRespon
     const score = body.action === 'submit' ? Math.round(engine.grade(attempt.variantData as never, answers).score * engine.scale) : null
     await sql.transaction([sql`select id from assessment_sessions where id=${s.id}::uuid for update`, sql`update assessment_attempts set answers=${JSON.stringify(answers)}::jsonb,score=coalesce(${score}::smallint,score),submitted_at=case when ${body.action === 'submit'} then now() else submitted_at end where ${writeGuard}`], { isolationLevel: 'ReadCommitted' })
   } else if (body.action === 'event') {
-    const allowed = ['tab-hidden','fullscreen-exit','copy','cut','paste','context-menu','print-shortcut','navigation-attempt']
+    const allowed = ['tab-hidden','tab-visible','fullscreen-exit','copy','cut','paste','context-menu','print-shortcut','navigation-attempt','selection']
     if (typeof body.eventType !== 'string' || !allowed.includes(body.eventType)) { res.status(400).json({ error: 'Unknown event' }); return true }
-    await sql.transaction([sql`select id from assessment_sessions where id=${s.id}::uuid for update`, sql`update assessment_attempts set violations=coalesce(violations,'[]'::jsonb)||${JSON.stringify([{ type: body.eventType, at: new Date().toISOString() }])}::jsonb where ${writeGuard}`], { isolationLevel: 'ReadCommitted' })
+    await sql.transaction([sql`select id from assessment_sessions where id=${s.id}::uuid for update`, sql`update assessment_attempts set violations=coalesce(violations,'[]'::jsonb)||${JSON.stringify([{ type: body.eventType, at: new Date().toISOString(), ...visibilityMetadata(body.eventType, body.visibilityId) }])}::jsonb where ${writeGuard}`], { isolationLevel: 'ReadCommitted' })
   }
   const saved = await existingAttempt(s, m)
   if (body.action === 'event') {
+    if (['tab-hidden', 'tab-visible'].includes(String(body.eventType))) metric('assessment.visibility_event', 1, { state: body.eventType === 'tab-hidden' ? 'hidden' : 'visible' })
     const response = await engine.respond(saved ?? attempt, language) as Record<string, unknown>
     res.status(200).json({ ok: true, penaltyPoints: response.penaltyPoints, violationsCount: response.violationsCount, expiresAt: deadline.toISOString(), serverNow: new Date().toISOString() }); return true
   }

@@ -1,3 +1,6 @@
+import { assessmentAbsence, violationCount } from '../src/lib/assessmentAbsence'
+import { appendManualPenalty, deleteAssessmentEvent } from '../api/_lib/manualAssessmentPenalty.js'
+import { assessmentPenalty } from '../src/lib/assessmentPolicy.js'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
@@ -97,6 +100,10 @@ try {
   assert.equal(started.payload.expiresAt, other.payload.expiresAt)
   assert.notEqual(started.payload.variantCode, other.payload.variantCode)
   assert.ok(!('review' in started.payload)); assert.ok(!JSON.stringify(started.payload).includes('expected'))
+  const roster = await call(teacher, undefined, { view: 'sessions', period: key }, true)
+  assert.equal(roster.status, 200)
+  const rosterSession = (roster.payload.sessions as Array<{ id: string; participants: Array<{ id: string; attemptId: string | null }> }>).find(s => s.id === sessionId)!
+  assert.equal(rosterSession.participants.find(p => p.id === joined.payload.participantId)?.attemptId, started.payload.attemptId)
   assert.equal((await call(one, { action: 'resume', student: student('Подмена') })).payload.attemptId, started.payload.attemptId)
   const pending = await call(late, { action: 'joinSession', code, student: student('Опоздавший') })
   assert.equal(pending.payload.phase, 'pending')
@@ -136,6 +143,46 @@ try {
   assert.equal((await adminCall({ action: 'saveReveal', revealAt: new Date().toISOString() })).status, 409)
   const future = new Date(Date.now() + 7 * 86400_000).toISOString()
   assert.equal((await adminCall({ action: 'saveReveal', revealAt: future })).status, 200)
+  // Real persistence on this isolated attempt: simultaneous retries charge once.
+  const penaltyInput = { id: '00000000-0000-4000-8000-000000000025', points: 25, reason: 'Fixture manual penalty', actor: admin.userId }
+  await Promise.all(Array.from({ length: 4 }, () => appendManualPenalty(String(started.payload.attemptId), penaltyInput)))
+  const [penalized] = await sql`select variant_data, violations from assessment_attempts where id=${started.payload.attemptId as string}::uuid`
+  assert.equal(penalized.violations.filter((e: { id: string }) => e.id === penaltyInput.id).length, 1)
+  assert.equal(penalized.variant_data.penaltyPolicy.version, 2)
+  assert.equal(assessmentPenalty(penalized.variant_data.penaltyPolicy, penalized.violations, 3).penaltyPoints, 25)
+  assert.equal((await call(one, { action: 'resume' })).payload.penaltyPoints, 25)
+  assert.equal((await call(one, { action: 'event', eventType: 'selection' })).payload.penaltyPoints, 30)
+  assert.equal((await call(one, { action: 'event', eventType: 'manual-penalty', points: 1 })).status, 400)
+  // Delete exactly one row while a simultaneous append remains intact.
+  const deletionId = String(started.payload.attemptId)
+  await appendManualPenalty(deletionId, { ...penaltyInput, id: '00000000-0000-4000-8000-000000000007', points: 7 })
+  const [beforeDelete] = await sql`select violations from assessment_attempts where id=${deletionId}::uuid`
+  const deleteIndex = beforeDelete.violations.length - 1
+  const expectedEvent = beforeDelete.violations[deleteIndex]
+  const [deleted] = await Promise.all([
+    deleteAssessmentEvent(deletionId, deleteIndex, expectedEvent),
+    appendManualPenalty(deletionId, { ...penaltyInput, id: '00000000-0000-4000-8000-000000000003', points: 3 }),
+  ])
+  assert.equal(deleted.length, 1)
+  assert.equal((await deleteAssessmentEvent(deletionId, deleteIndex, expectedEvent)).length, 0, 'Stale retry must not delete the shifted row')
+  const [afterDelete] = await sql`select violations from assessment_attempts where id=${deletionId}::uuid`
+  assert.equal(afterDelete.violations.at(-1).points, 3)
+  assert.equal((await call(one, { action: 'resume' })).payload.penaltyPoints, 33)
+  assert.equal((await deleteAssessmentEvent(deletionId, deleteIndex, afterDelete.violations.at(-1))).length, 1)
+  assert.equal((await call(one, { action: 'resume' })).payload.penaltyPoints, 30)
+  const visibilityId = '00000000-0000-4000-8000-000000000018'
+  const beforeVisibility = (await call(one, { action: 'resume' })).payload.violationsCount as number
+  assert.equal((await call(one, { action: 'event', eventType: 'tab-hidden', visibilityId, at: '2000-01-01T00:00:00Z' })).status, 200)
+  assert.equal((await call(one, { action: 'event', eventType: 'tab-visible', visibilityId })).status, 200)
+  const [visibilityRow] = await sql`select violations from assessment_attempts where id=${deletionId}::uuid`
+  const timed = visibilityRow.violations.filter((e: { visibilityId?: string }) => e.visibilityId === visibilityId)
+  assert.equal(timed.length, 2)
+  assert.ok(Date.parse(timed[0].at) > Date.parse('2026-01-01'))
+  assert.ok(assessmentAbsence(timed, Date.now()).totalMs >= 0)
+  assert.equal(assessmentAbsence(timed, Date.now()).ongoing, false)
+  assert.equal(violationCount(visibilityRow.violations), beforeVisibility + 1)
+  // Remove fixture-only visibility records to keep subsequent grading assertions unchanged.
+  for (let i = visibilityRow.violations.length - 1; i >= 0; i--) if (visibilityRow.violations[i].visibilityId === visibilityId) await deleteAssessmentEvent(deletionId, i, visibilityRow.violations[i])
   const [fixtureAttempt] = await sql`select variant_data from assessment_attempts where id=${started.payload.attemptId as string}::uuid and assessment_key like ${key + '-s-%'}`
   const correctAnswers: Record<string, Record<string, string | number>> = {}
   for (const field of reviewVariant(fixtureAttempt.variant_data as MechanicsVariant, {}).fields) {
@@ -145,7 +192,7 @@ try {
   assert.equal(submitted.payload.status, 'sealed')
   assert.equal(submitted.payload.score, 3, 'A submitted grade is visible immediately, before the answer-release date')
   assert.equal(submitted.payload.maxScore, 3)
-  assert.equal(submitted.payload.finalPercent, 100)
+  assert.equal(submitted.payload.finalPercent, 70)
   assert.equal(submitted.payload.revealAt, future)
   assert.equal((await adminCall({ action: 'restoreParticipant', sessionId, participantId: joined.payload.participantId })).status, 409)
   for (const field of ['tasks', 'review', 'correctness', 'answers', 'variantCode', 'sources', 'taskScores', 'taskMaxScores', 'taskLabels']) assert.ok(!(field in submitted.payload), `Sealed response must not contain ${field}`)
@@ -165,7 +212,7 @@ try {
   assert.equal((await call({ cookies: {} }, { action: 'joinSession', code, student: student('После') })).status, 409)
   assert.equal((await adminCall({ action: 'saveReveal', revealAt: new Date().toISOString() })).status, 200)
   const released = await call(one, { action: 'resume' })
-  assert.equal(released.payload.status, 'submitted'); assert.ok('review' in released.payload); assert.ok('score' in released.payload)
+  assert.equal(released.payload.status, 'sealed'); assert.equal(released.payload.answersAccess,'pro'); assert.ok(!('review' in released.payload)); assert.ok('score' in released.payload)
   assert.equal(released.payload.score, submitted.payload.score)
   assert.equal(released.payload.finalPercent, submitted.payload.finalPercent)
   assert.equal((await adminCall({ action: 'saveReveal', revealAt: null })).status, 200)

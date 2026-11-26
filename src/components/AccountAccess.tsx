@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import LiteAdministration from './LiteAdministration';
 import EducationAccount from './EducationAccount';
 import { Link } from 'react-router-dom';
 import { useApiClient } from '../lib/apiClient';
@@ -7,6 +8,8 @@ export type AccountAccessState = {
   userId: string;
   role: 'owner' | 'admin' | 'user';
   isPremium: boolean;
+  isLite?: boolean;
+  liteUntil?: string | null;
   paymentsEnabled: boolean;
 };
 
@@ -56,6 +59,7 @@ export default function AccountAccess({ access }: Props) {
             <EducationAccount userId={access.userId} appearance="hero" />
             <svg className="account-hero-orbit" width="230" height="230" viewBox="0 0 230 230" fill="none" aria-hidden="true"><circle cx="115" cy="115" r="88" stroke="currentColor" strokeOpacity=".12"/><circle cx="115" cy="115" r="62" stroke="currentColor" strokeOpacity=".15"/><ellipse cx="115" cy="115" rx="95" ry="34" transform="rotate(-35 115 115)" stroke="currentColor" strokeOpacity=".5"/><ellipse cx="115" cy="115" rx="95" ry="34" transform="rotate(35 115 115)" stroke="currentColor" strokeOpacity=".35"/><ellipse cx="115" cy="115" rx="95" ry="34" transform="rotate(90 115 115)" stroke="currentColor" strokeOpacity=".25"/><circle cx="115" cy="115" r="16" fill="currentColor" fillOpacity=".95"/><circle cx="185" cy="57" r="7" fill="currentColor"/><circle cx="42" cy="66" r="5" fill="currentColor" fillOpacity=".65"/><circle cx="114" cy="209" r="5" fill="currentColor" fillOpacity=".8"/></svg>
           </section>
+          {access.isLite&&!access.isPremium&&<section className="account-admin-panel"><div className="account-admin-form"><b>Physez Lite · лабораторная №7</b>{access.liteUntil&&<p>Доступ до {new Date(access.liteUntil).toLocaleString('ru-RU')}</p>}<Link className="account-btn account-btn-secondary" to="/labs/capacitance">Открыть работу</Link></div></section>}
           <nav className="account-quick-links" aria-label="Быстрый доступ">
             <Link to="/labs"><span aria-hidden="true">⌁</span> Лаборатория <i aria-hidden="true">↗</i></Link>
             <Link to="/assessment"><span aria-hidden="true">✓</span> Контрольные срезы <i aria-hidden="true">↗</i></Link>
@@ -93,6 +97,7 @@ export default function AccountAccess({ access }: Props) {
         </>
       )}
 
+      {access.role!=='user'&&<LiteAdministration/>}
       {access?.role === 'owner' && (
         <details className="account-admin-panel">
           <summary>

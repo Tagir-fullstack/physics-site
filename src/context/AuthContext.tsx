@@ -38,8 +38,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { isLoaded, user } = useUser();
   const { signOut: clerkSignOut, session } = useClerk();
   const { getToken } = useClerkAuth();
-  const [access, setAccess] = useState<{ userId: string; premium: boolean } | null>(null);
+  const [access, setAccess] = useState<{ userId: string; premium: boolean; liteUntil: string | null } | null>(null);
   const userId = user?.id;
+  const [checkedAt,setCheckedAt]=useState(()=>Date.now());
   const [previewUsers, setPreviewUsers] = useState<string[]>(() => {
     try { const value: unknown = JSON.parse(sessionStorage.getItem('physez-basic-preview') || '[]'); return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []; }
     catch { return []; }
@@ -50,14 +51,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let request = 0;
     const refresh = async () => {
       const current = ++request;
+      setCheckedAt(Date.now());
       try {
         const token = await getToken();
         if (!token) throw Error('Missing session');
         const response = await fetch('/api/account', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
         if (!response.ok) throw Error('Access unavailable');
         const result = await response.json();
-        if (live && current === request) setAccess({ userId, premium: result.userId === userId && result.isPremium === true });
-      } catch { if (live && current === request) setAccess({ userId, premium: false }); }
+        if (live && current === request) setAccess({ userId, premium: result.userId === userId && result.isPremium === true, liteUntil: result.userId===userId&&typeof result.liteUntil==='string'?result.liteUntil:null });
+      } catch { if (live && current === request) setAccess({ userId, premium: false, liteUntil:null }); }
     };
     void refresh();
     const listener = () => { void refresh(); };
@@ -96,6 +98,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       subscription: null,
       isLoading: !isLoaded,
       isPremium: effectivePremium,
+      isLite: !isBasicPreview && (effectivePremium || Boolean(access&&access.userId===userId&&access.liteUntil&&Date.parse(access.liteUntil)>checkedAt)),
+      liteUntil: access?.userId===userId?access?.liteUntil??null:null,
       canPreviewBasic: premium,
       isBasicPreview,
       setBasicPreview,
@@ -114,7 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await user.reload();
       },
     };
-  }, [isLoaded, user, clerkSignOut, session, premium, effectivePremium, isBasicPreview, setBasicPreview]);
+  }, [isLoaded, user, userId, access, checkedAt, clerkSignOut, session, premium, effectivePremium, isBasicPreview, setBasicPreview]);
 
   return <AuthContext.Provider value={value}><Fragment key={userId ?? 'guest'}>{children}</Fragment></AuthContext.Provider>;
 }

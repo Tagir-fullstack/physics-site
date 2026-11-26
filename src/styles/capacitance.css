@@ -1,17 +1,112 @@
-.cap-experiment-grid { grid-template-columns:minmax(0,1fr) 320px; margin-bottom:1rem; align-items:stretch; }
-.cap-scene { display:flex; flex-direction:column; }
-.cap-apparatus { display:block; width:100%; flex:1; min-height:300px; color:var(--cd-text); background:var(--cd-inset); border-radius:8px; }
-.cap-readings { display:flex; justify-content:space-between; flex-wrap:wrap; gap:.5rem; margin-top:.7rem; color:var(--cd-muted); font-size:.9rem; }
+/* Lab 7 uses the shared laboratory heading and a viewport-sized workspace. */
+.cap-experiment-grid { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(300px,.8fr); gap:1rem; height:var(--cap-workspace-height,calc(100svh - 190px)); min-height:480px; margin-bottom:1rem; align-items:stretch; }
+.cap-page .cap-scene,.cap-page .cd-controls { padding:1rem; margin:0; min-height:0; }
+.cap-page .cap-scene { display:flex; flex-direction:column; gap:.75rem; }
+.cap-page .cd-panel-title { margin:0; align-items:center; min-height:32px; }
+.cap-page .cd-panel-title h2,.cap-page .cd-controls h2 { font-size:1.15rem; color:var(--cd-text); margin:0; }
 .cap-zoom { display:flex; gap:.3rem; }
-.cap-page .cap-zoom button { padding:.3rem .5rem; font-size:.85rem; }
-.cap-zoom [aria-pressed=true] { border-color:var(--cd-blue); color:var(--cd-blue); }
-.cap-page .cd-controls { gap:.65rem; }
-.cap-page .cd-controls label { font-size:.9rem; }
-.cap-page .cd-controls :is(input,select) { padding:.5rem .65rem; }
-.cap-record { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:.4rem; align-items:end; }
-.cap-presets { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.3rem; }
-.cap-page .cap-presets button { padding:.4rem .2rem; }
-.cap-presets button[aria-pressed=true] { border-color:var(--cd-blue); color:var(--cd-blue); }
+.cap-page .cap-zoom button { font-size:.85rem; padding:.3rem .55rem; min-height:34px; }
+.cap-zoom button[aria-pressed=true] { border-color:var(--cd-blue); color:var(--cd-blue); background:rgb(74 144 226 / 8%); }
+.cap-apparatus.cap-bench { flex:1; min-height:0; min-width:0; display:grid; grid-template-rows:minmax(145px,.8fr) minmax(220px,1.2fr); gap:.75rem; color:var(--cd-text); }
+.cap-instrument-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; min-height:0; }
+.cap-instrument-row > div { min-width:0; min-height:0; }
+.cap-meter { height:100%; box-sizing:border-box; display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:.2rem; padding:.7rem .85rem; border:1px solid var(--cd-line); border-radius:10px; background:var(--cd-inset); }
+.cap-meter header { display:flex; align-items:baseline; gap:.45rem; }
+.cap-meter header strong { font-size:1.35rem; color:var(--cd-blue); font-weight:500; }
+.cap-meter header span { color:var(--cd-muted); font-size:.9rem; }
+.cap-meter svg { display:block; width:100%; height:100%; max-height:220px; justify-self:center; min-height:0; }
+.cap-meter-status { display:flex; align-items:baseline; justify-content:space-between; gap:.4rem; min-height:22px; }
+.cap-meter-status > span { font-size:.75rem; color:var(--cd-muted); }
+.cap-meter-digital { font:1.5rem/1.1 monospace; font-variant-numeric:tabular-nums; color:var(--cd-blue); }
+.cap-meter-digital small { font:400 .85rem 'Radiant',Arial,sans-serif; }
+.cap-mounting { display:grid; grid-template-columns:108px minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto; gap:.5rem .75rem; padding:.75rem; min-height:0; border:1px solid var(--cd-line); border-radius:10px; background:var(--cd-inset); }
+.cap-mounting-title { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:.6rem; }
+.cap-mounting-title b { font-size:.95rem; font-weight:600; }
+.cap-page .cap-mounting-title button { padding:.25rem .45rem; font-size:.8rem; min-height:30px; }
+.cap-parts-shelf { display:grid; grid-template-rows:repeat(3,minmax(0,1fr)); gap:.45rem; padding:0; min-height:0; }
+.cap-page .cap-part-pick { display:grid; grid-template-rows:minmax(0,1fr) auto; gap:.25rem; min-height:0; min-width:0; padding:.35rem; border-radius:7px; touch-action:none; cursor:grab; user-select:none; background:var(--cd-bg); }
+.cap-part-pick.selected { border-color:var(--cd-blue); box-shadow:0 0 0 1px var(--cd-blue); }
+.cap-module { position:relative; display:grid; grid-template-columns:32px minmax(0,1fr); grid-template-rows:1fr 1fr; align-items:center; justify-items:center; min-height:0; height:100%; padding:.2rem .25rem; box-sizing:border-box; border:1px solid var(--cd-line); border-radius:5px; color:var(--cd-text); background:var(--cd-bg); user-select:none; pointer-events:none; }
+.cap-module-symbol { grid-row:1/3; width:30px; height:24px; color:var(--cd-blue); }
+.cap-module strong { grid-column:2; font-size:1rem; line-height:1.1; align-self:end; }
+.cap-module small { grid-column:2; font-size:.65rem; line-height:1.1; color:var(--cd-muted); align-self:start; white-space:nowrap; }
+.cap-module-pins { position:absolute; left:20%; right:20%; bottom:-4px; display:flex; justify-content:space-between; }
+.cap-module-pins i { width:4px; height:7px; border-radius:0 0 2px 2px; background:var(--cd-muted); }
+.cap-part-location { display:block; color:var(--cd-muted); font-size:.7rem; line-height:1.1; margin-top:.2rem; }
+.cap-shelf-vacancy { display:grid; place-content:center; height:100%; min-height:0; border:1px dashed var(--cd-line); border-radius:5px; color:var(--cd-muted); }
+.cap-patch-board { position:relative; min-height:0; border:1px solid var(--cd-line); border-radius:8px; color:var(--cd-text); background-color:var(--cd-bg); background-image:radial-gradient(circle,var(--cd-line) .7px,transparent .8px); background-size:16px 16px; }
+.cap-patch-wires { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.cap-sockets-row { position:absolute; inset:0; pointer-events:none; }
+.cap-socket { position:absolute; top:10%; width:25%; height:37%; transform:translateX(-50%); pointer-events:auto; }
+.cap-socket:first-child { left:33.333%; }
+.cap-socket:nth-child(2) { left:66.667%; }
+.cap-socket-label { display:block; position:absolute; top:-1.5em; left:0; width:100%; text-align:center; font-size:.7rem; line-height:1.1; color:var(--cd-muted); }
+.cap-page .cap-socket-target { width:100%; height:100%; min-height:0; box-sizing:border-box; padding:.3rem; border-radius:8px; touch-action:none; user-select:none; background:var(--cd-bg); }
+.cap-socket-target .cap-module { border-color:var(--cd-blue); grid-template-columns:1fr; grid-template-rows:1fr auto auto; gap:.15rem; padding:.3rem; }
+.cap-socket-target .cap-module-symbol { grid-column:1; grid-row:1; height:100%; max-height:30px; width:52px; align-self:center; }
+.cap-socket-target .cap-module strong { grid-column:1; grid-row:2; font-size:1.15rem; }
+.cap-socket-target .cap-module small { grid-column:1; grid-row:3; font-size:.7rem; }
+.cap-socket-target[aria-pressed=true] { border-color:var(--cd-blue); }
+.cap-empty-socket { display:flex; flex-direction:column; height:100%; justify-content:center; align-items:center; gap:.25rem; color:var(--cd-muted); pointer-events:none; }
+.cap-empty-socket svg { width:48px; height:24px; opacity:.55; }
+.cap-empty-socket > span { font-size:.7rem; line-height:1.1; text-align:center; }
+.cap-page .cap-part-remove { position:absolute; top:-11px; right:-11px; width:26px; height:26px; min-height:26px; padding:0; display:grid; place-items:center; border-radius:50%; z-index:3; background:var(--cd-bg); }
+.cap-page button.cap-terminal { position:absolute; transform:translate(-50%,-50%); z-index:2; display:grid; place-items:center; width:36px; height:36px; min-height:36px; padding:0; border:0; background:transparent; }
+.cap-terminal i { width:14px; height:14px; border:3px solid var(--cd-blue); border-radius:50%; box-shadow:inset 0 0 0 2px var(--cd-bg); background:var(--cd-text); }
+.cap-page button.cap-terminal:disabled { opacity:1; cursor:default; }
+.cap-terminal:disabled i { border-color:var(--cd-muted); background:var(--cd-line); }
+.cap-terminal.selected i { box-shadow:0 0 0 5px rgb(74 144 226 / 20%); }
+.cap-terminal > span { position:absolute; top:32px; font-size:.8rem; color:var(--cd-text); font-weight:600; }
+.cap-mount-status { grid-column:1/-1; color:var(--cd-muted); font-size:.75rem; line-height:1.2; min-height:1.2em; margin:0; }
+.cap-drag-ghost { position:fixed; z-index:10000; pointer-events:none; width:110px; height:70px; transform:translate(-50%,-50%); filter:drop-shadow(0 5px 8px #0005); }
+.cap-parts-shelf.drop-active,.cap-socket.drop-active { outline:2px solid var(--cd-blue); outline-offset:3px; border-radius:8px; }
+.cap-part-pick,.cap-socket-target { -webkit-touch-callout:none; }
+.cap-page .cd-controls { position:relative; display:flex; flex-direction:column; gap:.6rem; }
+.cap-page .cd-controls h2 { padding-right:30px; }
+.cap-page .cd-participant { display:flex; justify-content:space-between; align-items:baseline; gap:.5rem; padding-bottom:.6rem; font-size:.85rem; }
+.cap-page .cd-participant > span { min-width:0; }
+.cap-page .cd-participant b { white-space:nowrap; }
+.cap-connected-summary { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:.25rem; font-size:.8rem; }
+.cap-connected-summary span { color:var(--cd-muted); }
+.cap-bench-controls { display:grid; gap:.7rem; padding:.6rem 0; border-top:1px solid var(--cd-line); border-bottom:1px solid var(--cd-line); }
+.cap-control-heading { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
+.cap-hardware-label { font-size:.85rem; font-weight:600; }
+.cap-page .cap-power { padding:.35rem .6rem; font-size:.8rem; min-height:32px; }
+.cap-power i { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--cd-muted); margin-right:.35rem; }
+.cap-power.on { color:var(--cd-blue); border-color:var(--cd-blue); }
+.cap-power.on i { background:var(--cd-blue); }
+.cap-voltage-control { display:grid; grid-template-columns:92px minmax(0,1fr); grid-template-rows:1fr 1fr; align-items:center; gap:.25rem .75rem; margin-top:.3rem; }
+.cap-knob-scale { grid-row:1/3; width:92px; height:88px; position:relative; }
+.cap-knob-scale > span { position:absolute; left:50%; top:48%; font-size:.65rem; color:var(--cd-muted); }
+.cap-voltage-knob { position:absolute; width:60px; height:60px; left:16px; top:12px; border-radius:50%; touch-action:none; cursor:grab; }
+.cap-voltage-knob:active { cursor:grabbing; }
+.cap-knob-face { position:relative; width:100%; height:100%; box-sizing:border-box; border-radius:50%; border:2px solid var(--cd-line); background:var(--cd-bg); box-shadow:inset 0 0 0 5px var(--cd-inset),0 2px 5px #0002; }
+.cap-knob-face i { position:absolute; top:6px; left:calc(50% - 1.5px); width:3px; height:17px; border-radius:2px; background:var(--cd-blue); }
+.cap-voltage-control.disabled .cap-voltage-knob { opacity:.6; }
+.cap-page .cap-voltage-input { display:flex; align-items:center; gap:.4rem; font-size:.8rem; }
+.cap-page .cap-voltage-input input { width:100%; padding:.4rem .5rem; min-height:34px; font-size:1rem; }
+.cap-knob-fine { display:flex; gap:.4rem; }
+.cap-page .cap-knob-fine button { flex:1; padding:.2rem .4rem; min-height:30px; font-size:.75rem; }
+.cap-control-switches { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; }
+.cap-control-switch { display:grid; gap:.3rem; }
+.cap-switch { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; padding:3px; border:1px solid var(--cd-line); border-radius:8px; background:var(--cd-inset); }
+.cap-page .cap-switch button { min-height:34px; padding:.35rem .4rem; border-color:transparent; background:transparent; font-size:.8rem; }
+.cap-page .cap-switch button[aria-pressed=true] { color:var(--cd-blue); border-color:var(--cd-blue); background:rgb(74 144 226 / 8%); }
+.cap-page .cap-switch button[aria-pressed=true]:disabled { opacity:.8; }
+.cap-page .cd-controls label { font-size:.85rem; gap:.25rem; }
+.cap-page .cd-controls select { padding:.4rem .6rem; font-size:.9rem; min-height:36px; }
+.cap-live-status { padding:.45rem .6rem !important; border:1px solid var(--cd-line) !important; border-radius:7px; font-size:.85rem; color:var(--cd-muted); background:var(--cd-inset); }
+.cap-live-status.is-powered { color:var(--cd-blue); }
+.cap-page .cd-controls > button { margin-top:auto; min-height:38px; padding:.45rem .65rem; font-size:.9rem; }
+.cap-page .cap-help { position:relative; font-size:.8rem; margin-top:0; }
+.cap-help-body { position:absolute; z-index:10; bottom:calc(100% + .5rem); left:0; right:0; max-height:320px; overflow:auto; padding:.8rem; background:var(--cd-bg); border:1px solid var(--cd-line); box-shadow:0 8px 30px #0003; border-radius:8px; }
+.cap-help-body p { line-height:1.5; margin:.2rem 0 .8rem; }
+.cap-page .cap-monitor-link { position:absolute; right:1rem; top:.9rem; width:32px; height:32px; display:grid; place-items:center; border:1px solid var(--cd-line); border-radius:7px; color:var(--cd-blue); }
+.cap-page .cap-instructions { padding:.7rem 1rem; }
+.cap-page .cap-instructions > details { margin:0; }
+.cap-bench--v1 .cap-instrument-v2,.cap-bench--v2 .cap-instrument-v1 { display:none; }
+.cap-bench--v1 .cap-instrument-row,.cap-bench--v2 .cap-instrument-row { grid-template-columns:1fr; }
+.cap-page :is(button,input,select):focus-visible,.cap-voltage-knob:focus-visible { outline:3px solid var(--cd-blue) !important; outline-offset:3px; }
 .cap-report-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 1rem; }
 .cap-report-grid > section:first-child { grid-column:1/-1; }
 .cap-table { min-width:440px; }
@@ -26,8 +121,64 @@
 .cap-monitor-report.cd-page { margin:0; padding:0; }
 .cap-monitor-report .cap-report-grid { grid-template-columns:minmax(0,1fr); }
 .cap-monitor-dialog { max-height:90svh; }
-@media(min-width:961px) { .cap-scene { padding:1rem; } .cap-experiment-grid > .cd-controls { padding:1rem; gap:.4rem; } .cap-page .cd-controls label { font-size:.85rem; gap:.2rem; } .cap-page .cd-controls button { padding:.4rem .5rem; } .cap-page .cd-controls .cd-muted { font-size:.8rem; line-height:1.35; } }
-@media(min-width:961px) { .cap-apparatus { height:clamp(300px,calc(100svh - 270px),600px); flex:none; } .cap-page .cd-controls :is(input,select) { font-size:.85rem; padding:.3rem .5rem; } .cap-page .cd-controls button { font-size:.85rem; } .cap-page .cd-controls > a { font-size:.85rem; } }
-@media(max-width:960px) { .cap-experiment-grid { grid-template-columns:minmax(0,1fr); } .cap-apparatus { min-height:0; aspect-ratio:760/540; flex:auto; } .cap-report-grid { grid-template-columns:minmax(0,1fr); } }
-@media(pointer:coarse) { .cap-page button,.cap-page select,.cap-page input { min-height:44px; } }
-@media(max-width:540px) { .cap-page .cd-save-row .cd-actions { flex-direction:column; align-items:stretch; } }
+
+.cap-comments-heading { display:flex; justify-content:space-between; align-items:center; gap:.6rem; flex-wrap:wrap; }
+.cap-comments-heading h2 { margin:0; }
+.cap-comments-heading time { color:var(--cd-muted); font-size:.75rem; }
+.cap-comments form { display:grid; gap:.5rem; margin:1rem 0; }
+.cap-comment { border-top:1px solid var(--cd-line); padding:.8rem 0; }
+.cap-comment p { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.4; margin:.5rem 0; }
+.cap-comment button,.cap-comments-heading button { font-size:.8rem; }
+.cap-comment-error { color:var(--text-primary); border:1px solid #dc3545; background:rgb(220 53 69 / 12%); padding:.7rem; border-radius:8px; }
+.cap-manual-dialog { max-width:min(360px,calc(100vw - 48px)); border:1px solid var(--cd-line); border-radius:10px; background:var(--cd-bg); color:var(--cd-text); padding:1rem; }
+.cap-manual-dialog::backdrop { background:#0009; }
+.cap-manual-dialog form { display:grid; gap:.7rem; }
+
+@media(min-width:1200px) and (min-height:850px) { .cap-control-switches { grid-template-columns:repeat(2,minmax(0,1fr)); } .cap-page .cd-controls { gap:.85rem; } .cap-bench-controls { padding:.8rem 0; gap:1rem; } .cap-knob-scale { height:108px; } .cap-voltage-control { grid-template-columns:106px minmax(0,1fr); } .cap-voltage-knob { left:19px; top:18px; width:70px; height:70px; } .cap-knob-scale > span { left:52%; top:50%; } }
+@media(max-width:960px) {
+ .cap-experiment-grid { height:auto; min-height:0; grid-template-columns:minmax(0,1fr); }
+ .cap-apparatus.cap-bench { flex:none; grid-template-rows:210px 310px; }
+ .cap-page .cd-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; }
+ .cap-page .cd-controls h2,.cap-page .cd-controls .cd-participant,.cap-bench-controls { grid-column:1/-1; }
+ .cap-bench-controls { grid-template-columns:1fr 1fr; gap:1.5rem; }
+ .cap-control-switches { align-content:center; }
+ .cap-report-grid { grid-template-columns:1fr; }
+ .cap-help-body { max-height:45svh; }
+}
+@media(max-width:600px) {
+ .cap-page .cap-scene,.cap-page .cd-controls { padding:.75rem; }
+ .cap-page .cd-panel-title h2 { font-size:1rem; }
+ .cap-apparatus.cap-bench { grid-template-rows:170px 380px; }
+ .cap-meter { padding:.5rem; }
+ .cap-meter header strong { font-size:1.1rem; }
+ .cap-meter header span { font-size:.75rem; }
+ .cap-meter-status { flex-direction:column; align-items:center; gap:.2rem; }
+ .cap-meter-digital { font-size:1.1rem; }
+ .cap-meter-status > span { font-size:.65rem; }
+ .cap-mounting { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) 78px auto; padding:.5rem; gap:.6rem; }
+ .cap-parts-shelf { grid-row:3; grid-template-rows:1fr; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.4rem; }
+ .cap-patch-board { grid-row:2; min-height:0; }
+ .cap-module { grid-template-columns:24px minmax(0,1fr); padding:.15rem; }
+ .cap-module-symbol { width:24px; }
+ .cap-module small { font-size:.6rem; }
+ .cap-socket { width:27%; }
+ .cap-socket-target .cap-module-symbol { width:34px; }
+ .cap-socket-target .cap-module strong { font-size:1rem; }
+ .cap-empty-socket svg { width:34px; }
+ .cap-empty-socket > span { font-size:.6rem; }
+ .cap-bench-controls { grid-template-columns:1fr; gap:.75rem; }
+ .cap-control-switches { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.6rem; }
+ .cap-page .cd-controls { gap:.6rem; }
+ .cap-page .cap-zoom button,.cap-page .cap-mounting-title button,.cap-page .cap-power,.cap-page .cap-knob-fine button,.cap-page .cap-switch button,.cap-page .cd-controls > button { min-height:44px; }
+ .cap-page .cap-mounting-title button { padding:.3rem; }
+ .cap-page .cap-monitor-link { right:.75rem; top:.65rem; width:38px; height:38px; }
+}
+@media(pointer:coarse) { .cap-page button.cap-terminal { width:44px; height:44px; min-height:44px; } .cap-page .cap-part-remove { width:36px; height:36px; min-height:36px; top:-15px; right:-15px; } }
+
+.cap-page .cd-controls > a:not(.cap-monitor-link) { margin-top:auto; }
+/* Installed hardware stays legible when power locks interaction. */
+.cap-page .cap-socket-target:disabled { opacity:1; cursor:default; }
+/* Explicit instrument view uses the full stage; “Стенд” restores assembly. */
+.cap-bench--v1,.cap-bench--v2 { grid-template-rows:minmax(0,1fr) !important; }
+.cap-bench--v1 .cap-mounting,.cap-bench--v2 .cap-mounting { display:none; }
+.cap-bench--v1 .cap-meter svg,.cap-bench--v2 .cap-meter svg { max-height:none; }

@@ -1,3 +1,7 @@
+import { visibilityMetadata } from './_lib/assessmentVisibility.js'
+import { assessmentAbsence, violationCount } from '../src/lib/assessmentAbsence.js'
+import { appendManualPenalty, deleteAssessmentEvent } from './_lib/manualAssessmentPenalty.js'
+import { metric } from '@vercel/functions'
 import { createHash, randomUUID } from 'node:crypto'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { and, desc, eq, isNull, gt, sql } from 'drizzle-orm'
@@ -5,7 +9,7 @@ import { currentPeriod as getCurrentPeriod, periodCatalog, selectedPeriod as get
 import { assessmentPenalty as calculatePenalty } from '../src/lib/assessmentPolicy.js'
 import { DEFAULT_MONITOR_GROUPS, normalizeMonitorGroup } from '../src/lib/monitorGrading.js'
 import { db, hasDatabaseConfig, schema, databaseSql } from './_lib/db.js'
-import { getClerkUser, isAdmin } from './_lib/auth.js'
+import { getClerkUser, isAdmin, hasPremiumAccess } from './_lib/auth.js'
 import { handleSessionRequest, attemptRelease, finalizeExpiredSessionAttempts } from './_lib/assessmentSessions.js'
 import { canRestartAssessment } from './_lib/assessmentAccess.js'
 import { studentForWork, STUDENT_RECOVERY_REQUIRED } from './_lib/studentWorkIdentity.js'
@@ -50,7 +54,7 @@ const assessmentPenalty = (policy: LegacyVariant['penaltyPolicy'], events: Viola
 const emptyCorrectness = (variant: MechanicsVariant) => publicTasks(variant).map(() => false)
 
 type Answers = Record<string, Record<string, string | number>>
-type Violation = { type: string; at: string }
+type Violation = import('../src/lib/assessmentPolicy.js').AssessmentEvent
 
 function languageOf(value: unknown): AssessmentLanguage {
   const candidate = Array.isArray(value) ? value[0] : value
@@ -88,14 +92,14 @@ function studentUserId(student: StudentIdentity) {
 }
 
 const allowedEvents = new Set([
-  'tab-hidden',
+  'tab-hidden', 'tab-visible',
   'fullscreen-exit',
   'copy',
   'cut',
   'paste',
   'context-menu',
   'print-shortcut',
-  'navigation-attempt',
+  'navigation-attempt', 'selection',
 ])
 
 function readRawBody(req: VercelRequest): Promise<string> {
@@ -145,7 +149,8 @@ async function responseFor(
   attempt: NonNullable<Awaited<ReturnType<typeof findAttempt>>>,
   language: AssessmentLanguage = 'ru',
   canRestart = false,
-  teacher = false
+  teacher = false,
+  hideAnswers = false
 ) {
   const variant = attempt.variantData as MechanicsVariant
   const score = attempt.submittedAt ? storedScore(attempt.score) ?? gradeVariant(variant, (attempt.answers ?? {}) as Answers).score : null
@@ -153,8 +158,8 @@ async function responseFor(
   if (attempt.submittedAt && !teacher) {
     const release = await attemptRelease(attempt, testId)
     // Only aggregate grades are public before release; never include task-level feedback or answer keys.
-    if (!release.released) return {
-      status: 'sealed' as const, attemptId: attempt.id, student: variant.student,
+    if (hideAnswers || !release.released) return {
+      status: 'sealed' as const, attemptId: attempt.id, student: variant.student, answersAccess:hideAnswers?'pro':null,
       score, maxScore, ...penalty,
       late: attempt.submittedAt.getTime() > attempt.expiresAt.getTime() + 30_000,
       submittedAt: attempt.submittedAt.toISOString(), revealAt: release.revealAt?.toISOString() ?? null,
@@ -195,7 +200,7 @@ async function responseFor(
       } : {}),
       submittedAt: attempt.submittedAt.toISOString(),
       late,
-      violationsCount: Array.isArray(attempt.violations) ? attempt.violations.length : 0,
+      violationsCount: Array.isArray(attempt.violations) ? violationCount(attempt.violations as Violation[]) : 0,
       sources: molecular ? ['§ 8: № 8.1–8.10, 8.21, 8.43; § 9: № 9.1, 9.11, 9.14, 9.25–9.28 (индивидуальные условия)'] : midterm ? ['№ 1.19', isMidterm(variant) && 'mass' in variant.blocks ? '№ 2.5' : '№ 2.4', ...(isMidterm(variant) && variant.revision === 3 ? [] : ['№ 1.33']), '№ 2.34', '№ 3.5 (АБ₂); теория — лекции 1–6'] : ['№ 1.1', '№ 2.6', '№ 2.41'],
       canRestart,
     }
@@ -205,7 +210,7 @@ async function responseFor(
     ...base,
     tasks: publicTasks(variant, language),
     answers: attempt.answers ?? {},
-    violationsCount: Array.isArray(attempt.violations) ? attempt.violations.length : 0,
+    violationsCount: Array.isArray(attempt.violations) ? violationCount(attempt.violations as Violation[]) : 0,
   }
 }
 
@@ -246,7 +251,10 @@ async function monitorResponse(key: string, active: boolean) {
         correctness: late ? emptyCorrectness(variant) : (result?.correctness ?? null),
         answeredFields: answeredCount(attempt.answers),
         totalFields: publicTasks(variant).reduce((sum, task) => sum + task.fields.length, 0),
-        violationsCount: Array.isArray(attempt.violations) ? attempt.violations.length : 0,
+        violationsCount: Array.isArray(attempt.violations) ? violationCount(attempt.violations as Violation[]) : 0,
+        projectorActive: active && !attempt.assessmentKey.includes('-archive-') && !submitted && !expired,
+        lastViolationAt: (Array.isArray(attempt.violations) ? attempt.violations as Violation[] : []).filter(e => e.type !== 'tab-visible').map(e => e.at).sort().reverse()[0] ?? null,
+        absence: assessmentAbsence(Array.isArray(attempt.violations) ? attempt.violations as Violation[] : [], Date.now(), (attempt.submittedAt ?? attempt.expiresAt).toISOString()),
         archived: !active || attempt.assessmentKey !== key,
         ...assessmentPenalty(variant.penaltyPolicy, Array.isArray(attempt.violations) ? attempt.violations as Violation[] : [], submitted ? storedScore(attempt.score) ?? result?.score ?? 0 : null),
       }
@@ -290,7 +298,7 @@ async function startAttempt(userId: string, student: StudentIdentity, period: Aw
   if (existing) return existing
 
   for (let tries = 0; tries < 8; tries += 1) {
-    const variant: MechanicsVariant = { ...createVariant(), student, penaltyPolicy: { version: 1 } }
+    const variant: MechanicsVariant = { ...createVariant(), student, penaltyPolicy: { version: 2 } }
     const startedAt = new Date()
     const expiresAt = new Date(startedAt.getTime() + ASSESSMENT_DURATION_MS)
     if (period.available) {
@@ -338,7 +346,7 @@ async function handleRequest(req: VercelRequest, res: VercelResponse) {
   }
   const user = await getClerkUser(req)
   const body = req.method === 'POST' ? await bodyOf(req) : {}
-  if (await handleSessionRequest(req, res, body, testId, user, { create: createVariant, fingerprint: variantFingerprint, code: createVariantCode, grade: gradeVariant, scale, student: studentFrom, respond: (attempt, lang) => responseFor(attempt, lang, false, isAdmin(user)) })) return
+  if (await handleSessionRequest(req, res, body, testId, user, { create: createVariant, fingerprint: variantFingerprint, code: createVariantCode, grade: gradeVariant, scale, student: studentFrom, respond: (attempt, lang) => responseFor(attempt, lang, false, isAdmin(user), !hasPremiumAccess(user)) })) return
 
   if (req.method === 'GET') {
     if (req.query.view === 'catalog') {
@@ -364,7 +372,7 @@ async function handleRequest(req: VercelRequest, res: VercelResponse) {
     }
     if (!user) return res.status(200).json({ status: 'ready' })
     const attempt = await findAttempt(user.userId, (await currentPeriod()).key)
-    return res.status(200).json(attempt ? await responseFor(attempt, queryLanguage, canRestartAssessment(testId, user), isAdmin(user)) : { status: 'ready' })
+    return res.status(200).json(attempt ? await responseFor(attempt, queryLanguage, canRestartAssessment(testId, user), isAdmin(user), !hasPremiumAccess(user)) : { status: 'ready' })
   }
 
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
@@ -412,6 +420,33 @@ async function handleRequest(req: VercelRequest, res: VercelResponse) {
     if (!changed) return res.status(409).json({ error: 'Нельзя закрыть период: студенты ещё выполняют работу или другой администратор уже сменил период.' })
     return res.status(200).json({ ok: true, key })
   }
+  if (body.action === 'deleteEvent') {
+    const started = performance.now()
+    if (!isAdmin(user) || !req.headers.authorization?.startsWith('Bearer ')) return res.status(403).json({ error: 'Удалять события может только администратор с подтверждённой сессией.' })
+    if (typeof body.attemptId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.attemptId) || !Number.isInteger(body.index) || Number(body.index) < 0 || !body.event || typeof body.event !== 'object' || JSON.stringify(body.event).length > 2000) return res.status(400).json({ error: 'Укажите попытку и событие из журнала.' })
+    const [target] = await db.select().from(schema.assessmentAttempts).where(eq(schema.assessmentAttempts.id, body.attemptId)).limit(1)
+    if (!target || !await selectedPeriod(target.assessmentKey.replace(/-archive-.+$/, '').replace(/-s-.+$/, ''))) return res.status(404).json({ error: 'Попытка не найдена.' })
+    const updated = await deleteAssessmentEvent(target.id, Number(body.index), body.event)
+    metric('assessment.event_deleted', 1, { test: testId, outcome: updated.length ? 'deleted' : 'conflict' })
+    metric('assessment.event_delete_ms', performance.now() - started, { test: testId })
+    if (!updated.length) return res.status(409).json({ error: 'Журнал изменился. Обновите попытку перед удалением.' })
+    return res.status(200).json({ ok: true })
+  }
+  if (body.action === 'addPenalty') {
+    const started = performance.now()
+    if (!isAdmin(user) || !req.headers.authorization?.startsWith('Bearer ')) return res.status(403).json({ error: 'Назначать штраф может только администратор с подтверждённой сессией.' })
+    const reason = normalizePart(body.reason, 300)
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    if (typeof body.attemptId !== 'string' || !uuid.test(body.attemptId) || typeof body.eventId !== 'string' || !uuid.test(body.eventId) || !Number.isInteger(body.points) || Number(body.points) < 1 || Number(body.points) > 100 || reason.length < 5) return res.status(400).json({ error: 'Укажите штраф от 1 до 100 п. п. и причину (не менее 5 символов).' })
+    const [target] = await db.select().from(schema.assessmentAttempts).where(eq(schema.assessmentAttempts.id, body.attemptId)).limit(1)
+    if (!target || !await selectedPeriod(target.assessmentKey.replace(/-archive-.+$/, '').replace(/-s-.+$/, ''))) return res.status(404).json({ error: 'Попытка не найдена.' })
+    const policy = (target.variantData as MechanicsVariant).penaltyPolicy
+    if (!policy || policy.waiver) return res.status(409).json({ error: 'Штрафы для этой попытки отключены.' })
+    const updated = await appendManualPenalty(target.id, { id: body.eventId, points: Number(body.points), reason, actor: user!.userId })
+    metric('assessment.manual_penalty', 1, { test: testId, outcome: updated.length ? 'added' : 'unchanged' })
+    metric('assessment.manual_penalty_ms', performance.now() - started, { test: testId })
+    return res.status(200).json({ ok: true })
+  }
   if (body.action === 'waivePenalty') {
     if (!isAdmin(user) || !req.headers.authorization?.startsWith('Bearer ')) return res.status(403).json({ error: 'Отменять штрафы может только администратор с подтверждённой сессией.' })
     const reason = normalizePart(body.reason, 300)
@@ -419,7 +454,7 @@ async function handleRequest(req: VercelRequest, res: VercelResponse) {
     const [target] = await db.select().from(schema.assessmentAttempts).where(eq(schema.assessmentAttempts.id, body.attemptId)).limit(1)
     if (!target || !await selectedPeriod(target.assessmentKey.replace(/-archive-.+$/, '').replace(/-s-.+$/, ''))) return res.status(404).json({ error: 'Попытка не найдена.' })
     const variant = target.variantData as MechanicsVariant
-    if (variant.penaltyPolicy?.version !== 1) return res.status(409).json({ error: 'В этой попытке штрафы не применяются.' })
+    if (!variant.penaltyPolicy) return res.status(409).json({ error: 'В этой попытке штрафы не применяются.' })
     // Only the waiver key is updated, leaving the event log and raw score intact.
     const waiver = JSON.stringify({ reason, at: new Date().toISOString(), actor: user!.userId })
     await db.update(schema.assessmentAttempts).set({ variantData: sql`jsonb_set(${schema.assessmentAttempts.variantData}, '{penaltyPolicy,waiver}', ${waiver}::jsonb)` }).where(eq(schema.assessmentAttempts.id, target.id))
@@ -437,7 +472,7 @@ async function handleRequest(req: VercelRequest, res: VercelResponse) {
       })
     }
     const attempt = await findAttempt(participantId, period.key)
-    return res.status(200).json(attempt ? await responseFor(attempt, language, canRestartAssessment(testId, user), isAdmin(user)) : { status: 'ready' })
+    return res.status(200).json(attempt ? await responseFor(attempt, language, canRestartAssessment(testId, user), isAdmin(user), !hasPremiumAccess(user)) : { status: 'ready' })
   }
 
   if (body.action === 'start') {
@@ -447,12 +482,12 @@ async function handleRequest(req: VercelRequest, res: VercelResponse) {
       })
     }
     const saved = await findAttempt(participantId, period.key)
-    if (saved) return res.status(200).json(await responseFor(saved, language, canRestartAssessment(testId, user), isAdmin(user)))
+    if (saved) return res.status(200).json(await responseFor(saved, language, canRestartAssessment(testId, user), isAdmin(user), !hasPremiumAccess(user)))
     const workStudent = await studentForWork(req, res, user, student)
     if (!workStudent) return res.status(409).json({ error: STUDENT_RECOVERY_REQUIRED })
     const attempt = await startAttempt(participantId, workStudent, period)
     if (!attempt) return res.status(409).json({ error: 'Учебный период сменился. Обновите страницу перед началом работы.' })
-    return res.status(200).json(await responseFor(attempt, language, canRestartAssessment(testId, user), isAdmin(user)))
+    return res.status(200).json(await responseFor(attempt, language, canRestartAssessment(testId, user), isAdmin(user), !hasPremiumAccess(user)))
   }
 
   if (body.action === 'restart') {
@@ -490,12 +525,12 @@ async function handleRequest(req: VercelRequest, res: VercelResponse) {
   if (!attempt) return res.status(409).json({
     error: language === 'kk' ? 'Алдымен бақылау жұмысын бастаңыз.' : 'Сначала начните контрольный срез.',
   })
-  if (attempt.submittedAt) return res.status(200).json(await responseFor(attempt, language, canRestartAssessment(testId, user), isAdmin(user)))
+  if (attempt.submittedAt) return res.status(200).json(await responseFor(attempt, language, canRestartAssessment(testId, user), isAdmin(user), !hasPremiumAccess(user)))
 
   if (body.action === 'event') {
     const eventType = typeof body.eventType === 'string' ? body.eventType : ''
     if (!allowedEvents.has(eventType)) return res.status(400).json({ error: 'Unknown event' })
-    const event = JSON.stringify([{ type: eventType, at: new Date().toISOString() }])
+    const event = JSON.stringify([{ type: eventType, at: new Date().toISOString(), ...visibilityMetadata(eventType, body.visibilityId) }])
     // Atomic append prevents simultaneous visibility/fullscreen signals from
     // overwriting each other. Retain earlier warnings for stable scoring.
     const [updated] = await db
@@ -503,10 +538,11 @@ async function handleRequest(req: VercelRequest, res: VercelResponse) {
       .set({ violations: sql`coalesce(${schema.assessmentAttempts.violations}, '[]'::jsonb) || ${event}::jsonb` })
       .where(and(eq(schema.assessmentAttempts.id, attempt.id), isNull(schema.assessmentAttempts.submittedAt), gt(schema.assessmentAttempts.expiresAt, new Date())))
       .returning()
+    if (updated && ['tab-hidden', 'tab-visible'].includes(eventType)) metric('assessment.visibility_event', 1, { test: testId, state: eventType === 'tab-hidden' ? 'hidden' : 'visible' })
     const saved = updated ?? await findAttempt(participantId, period.key)
     const violations = Array.isArray(saved?.violations) ? saved.violations as Violation[] : []
     const policy = (saved?.variantData as MechanicsVariant | undefined)?.penaltyPolicy
-    return res.status(200).json({ ok: true, violationsCount: violations.length, ...assessmentPenalty(policy, violations, null) })
+    return res.status(200).json({ ok: true, violationsCount: violationCount(violations), ...assessmentPenalty(policy, violations, null) })
   }
 
   if (body.action === 'progress') {
@@ -534,7 +570,7 @@ async function handleRequest(req: VercelRequest, res: VercelResponse) {
       .returning()
     const saved = updated ?? await findAttempt(participantId, period.key)
     if (!saved) throw new Error('Attempt disappeared during submission')
-    return res.status(200).json(await responseFor(saved, language, canRestartAssessment(testId, user), isAdmin(user)))
+    return res.status(200).json(await responseFor(saved, language, canRestartAssessment(testId, user), isAdmin(user), !hasPremiumAccess(user)))
   }
 
   return res.status(400).json({ error: 'Unknown action' })

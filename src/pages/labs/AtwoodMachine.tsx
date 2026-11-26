@@ -1,3 +1,4 @@
+import LabPageHeader from '../../components/LabPageHeader'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { motion } from 'framer-motion'
@@ -209,12 +210,9 @@ export default function AtwoodMachine() {
   const ringSpacing2 = ringCount2 > 8 ? 2.2 : 4
 
   return (
-    <motion.main className="atwood-page" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+    <motion.main className="atwood-page lab-page-shell" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
       <div className="atwood-container">
-        <header className="atwood-header">
-          <div className="atwood-eyebrow">ИНТЕРАКТИВНАЯ ЛАБОРАТОРИЯ №2</div>
-          <h1>Машина Атвуда</h1>
-        </header>
+        <LabPageHeader number={2} title="Машина Атвуда"/>
 
         <section className="atwood-grid">
           <div className="atwood-card atwood-simulation-card">

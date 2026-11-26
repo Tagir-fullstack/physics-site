@@ -1,0 +1,7 @@
+.lab-page-shell.atwood-page,.lab-page-shell.collision-page,.lab-page-shell.es-page { margin-top:0; padding-top:calc(var(--dropdown-top,62px) + 8px); }
+.lab-page-shell .lab-page-heading { display:block; text-align:center; margin:0 0 1rem; }
+.lab-page-shell .lab-page-eyebrow { color:var(--electron-blue,#4a90e2); font-size:.8rem; font-weight:700; letter-spacing:1px; margin-bottom:.3rem; }
+.lab-page-shell .lab-page-heading h1 { margin:0 0 .75rem; font:700 clamp(1.5rem,5vw,2.2rem)/1.2 'CCUltimatum',Arial,sans-serif; color:var(--text-primary); }
+@media(max-width:600px) { .lab-page-shell .lab-page-heading { margin-bottom:.8rem; } .lab-page-shell .lab-page-heading h1 { font-size:clamp(1.4rem,6vw,1.8rem); } }
+
+.a11y-light-theme .lab-page-shell .lab-page-eyebrow { color:#2169b5; }

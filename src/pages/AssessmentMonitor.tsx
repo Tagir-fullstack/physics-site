@@ -1,3 +1,6 @@
+import AssessmentProjector, { type ProjectorAttempt } from '../components/AssessmentProjector';
+import { assessmentAbsence, formatAbsence } from '../lib/assessmentAbsence';
+import AssessmentPenaltyRules from '../components/AssessmentPenaltyRules';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ASSESSMENT_CATALOG } from '../lib/assessmentCatalog';
@@ -5,12 +8,15 @@ import type { MonitorCatalog } from './AssessmentMonitorIndex';
 import { useAuth } from '../context/AuthContext';
 import { useApiClient } from '../lib/apiClient';
 import '../styles/assessment-monitor.css';
-import type { PenaltySummary } from '../lib/assessmentPolicy';
-import AssessmentSessionManager from '../components/AssessmentSessionManager';
+import { type AssessmentEvent, type PenaltySummary } from '../lib/assessmentPolicy';
+import AssessmentSessionManager, { type ExamSession } from '../components/AssessmentSessionManager';
 import { DEFAULT_MONITOR_GROUPS, monitorGrade, normalizeMonitorGroup } from '../lib/monitorGrading';
 
 type AttemptStatus = 'active' | 'submitted' | 'expired';
 const EVENT_LABELS: Record<string, string> = {
+  selection: 'Выделение условия',
+  'manual-penalty': 'Штраф преподавателя',
+  'tab-visible': 'Возвращение на страницу (без штрафа)',
   'tab-hidden': 'Страница скрыта (смена вкладки, сворачивание или блокировка экрана)',
   'fullscreen-exit': 'Выход из полноэкранного режима',
   copy: 'Попытка копирования',
@@ -36,6 +42,9 @@ type Attempt = Partial<PenaltySummary> & {
   totalFields: number;
   violationsCount: number;
   archived: boolean;
+  projectorActive?: boolean;
+  lastViolationAt?: string | null;
+  absence?: ReturnType<typeof assessmentAbsence>;
 };
 type MonitorResponse = { serverNow: string; attempts: Attempt[]; error?: string };
 type Filter = 'all' | AttemptStatus;
@@ -47,7 +56,7 @@ type ReviewTask = { id: string; order: number; title: string; text: string; solu
 type AttemptDetail = Partial<PenaltySummary> & {
   id: string; student: Student | null; variantCode: string; startedAt: string; expiresAt: string;
   submittedAt: string | null; score: number | null; maxScore: number; archived: boolean;
-  tasks: ReviewTask[]; fields: ReviewField[]; violations: Array<{ type: string; at: string }>;
+  tasks: ReviewTask[]; fields: ReviewField[]; violations: AssessmentEvent[];
 };
 
 const statusText: Record<AttemptStatus, string> = {
@@ -84,16 +93,23 @@ export default function AssessmentMonitor() {
     catch { return true; }
   });
   const [error, setError] = useState('');
+  const [monitorError, setMonitorError] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [groupFilter, setGroupFilter] = useState('');
-  const [sort, setSort] = useState('newest');
+  const [sort, setSort] = useState('name');
+  const [projector, setProjector] = useState(false);
+  const [sessionRosterError, setSessionRosterError] = useState('');
+  const [projectorSession, setProjectorSession] = useState<ExamSession | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [now, setNow] = useState(Date.now());
   const [detail, setDetail] = useState<AttemptDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
   const [waiverReason, setWaiverReason] = useState('');
+  const [manualPoints, setManualPoints] = useState('5');
+  const [manualReason, setManualReason] = useState('');
+  const manualRequest = useRef<{ signature: string; id: string } | null>(null);
   const [waiving, setWaiving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; period: string; student: Student } | null>(null);
@@ -107,6 +123,19 @@ export default function AssessmentMonitor() {
   const [periodName, setPeriodName] = useState('');
   const [creatingPeriod, setCreatingPeriod] = useState(false);
   const period = selectedKey ? catalog?.periods.find(p => p.key === selectedKey && p.testId === testId) : catalog?.periods.find(p => p.testId === testId && p.active);
+  const detailAbsence = detail ? assessmentAbsence(detail.violations, now, detail.submittedAt ?? detail.expiresAt) : null;
+  const sessionAttempts: ProjectorAttempt[] = (projectorSession?.participants ?? []).map(participant => {
+    const attempt = attempts.find(a => a.id === participant.attemptId);
+    return {
+      ...attempt,
+      id: participant.id, student: participant.student, variantCode: attempt?.variantCode ?? '',
+      status: attempt?.status ?? (participant.submittedAt ? 'submitted' : participant.status),
+      archived: false, projectorActive: participant.status === 'admitted' && !participant.submittedAt && !projectorSession?.endedAt,
+      expiresAt: participant.expiresAt, violationsCount: attempt?.violationsCount ?? 0,
+      eventsKnown: !!attempt || !participant.attemptId,
+      answeredFields: attempt?.answeredFields ?? 0, totalFields: attempt?.totalFields ?? 0,
+    };
+  });
   const maxPoints = (period?.maxPointsTenths ?? (testId === 'molecular' ? 40 : testId === 'midterm' ? 80 : 20)) / 10;
   const gradeFor = (attempt: Attempt) => monitorGrade(attempt.score, attempt.maxScore, maxPoints, attempt.finalPercent);
   const focusEditor = useCallback((node: HTMLFormElement | null) => {
@@ -147,10 +176,12 @@ export default function AssessmentMonitor() {
       setNow(Date.now());
       setLastUpdated(new Date());
       setError('');
+      setMonitorError('');
       return true;
     } catch (reason) {
       if (request !== listRequest.current) return false;
-      setError(reason instanceof Error ? reason.message : 'Не удалось загрузить мониторинг.');
+      const message = reason instanceof Error ? reason.message : 'Не удалось загрузить мониторинг.';
+      setError(message); setMonitorError(message);
       return false;
     } finally {
       if (request === listRequest.current) {
@@ -168,14 +199,17 @@ export default function AssessmentMonitor() {
 
   const hasLoaded = lastUpdated !== null;
   useEffect(() => {
-    if (authLoading || !autoRefresh || !hasLoaded || error) return;
-    const refreshTimer = window.setInterval(() => void load(true), period?.active === false ? 30000 : 3000);
+    if (authLoading || (!autoRefresh && !projector) || (!hasLoaded && !projector)) return;
+    let pending = false;
+    const refresh = async () => { if (pending) return; pending = true; try { await load(true); } finally { pending = false; } };
+    if (projector) void refresh();
+    const refreshTimer = window.setInterval(() => void refresh(), !projector && period?.active === false ? 30000 : 3000);
     const clockTimer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => {
       window.clearInterval(refreshTimer);
       window.clearInterval(clockTimer);
     };
-  }, [authLoading, autoRefresh, hasLoaded, error, load, period?.active]);
+  }, [authLoading, autoRefresh, hasLoaded, load, period?.active, projector]);
 
   const stats = useMemo(() => {
     const submitted = attempts.filter((attempt) => attempt.status === 'submitted');
@@ -232,6 +266,7 @@ export default function AssessmentMonitor() {
     const requestId = ++detailRequest.current;
     setDetail(null);
     setWaiverReason('');
+    setManualReason('');
     setDetailLoading(true);
     setDetailError('');
     try {
@@ -272,6 +307,57 @@ export default function AssessmentMonitor() {
       setError(reason instanceof Error ? reason.message : 'Не удалось удалить работу.');
     } finally { setDeletingId(null); }
   };
+
+  const deleteEvent = async (index: number, event: AssessmentEvent) => {
+    if (!detail || waiving) return;
+    if (!window.confirm(`Удалить событие «${EVENT_LABELS[event.type] ?? event.type}» от ${formatDate(event.at)}?\n\nШтраф и итоговая оценка будут пересчитаны по оставшимся событиям.`)) return;
+    setWaiving(true); setDetailError('');
+    try {
+      const response = await authFetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'deleteEvent', attemptId: detail.id, index, event }) });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Не удалось удалить событие.');
+      await openDetail(detail.id);
+      await load(true);
+    } catch (reason) { setDetailError(reason instanceof Error ? reason.message : 'Не удалось удалить событие.'); }
+    finally { setWaiving(false); }
+  };
+
+  const addPenalty = async () => {
+    if (!detail || waiving) return;
+    const points = Number(manualPoints);
+    if (!Number.isInteger(points) || points < 1 || points > 100 || manualReason.trim().length < 5) return;
+    const signature = JSON.stringify([detail.id, points, manualReason.trim()]);
+    if (manualRequest.current?.signature !== signature) manualRequest.current = { signature, id: crypto.randomUUID() };
+    setWaiving(true); setDetailError('');
+    try {
+      const response = await authFetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'addPenalty', attemptId: detail.id, eventId: manualRequest.current.id, points, reason: manualReason }) });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Не удалось назначить штраф.');
+      manualRequest.current = null;
+      await openDetail(detail.id);
+      await load(true);
+    } catch (reason) { setDetailError(reason instanceof Error ? reason.message : 'Не удалось назначить штраф.'); }
+    finally { setWaiving(false); }
+  };
+
+  useEffect(() => {
+    if (!detail?.id || waiving) return;
+    const id = detail.id;
+    let cancelled = false;
+    let busy = false;
+    const timer = window.setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const response = await authFetch(`${endpoint}?view=attempt&attemptId=${encodeURIComponent(id)}`);
+        if (!response.ok) return;
+        const payload = await response.json();
+        if (!cancelled) setDetail(current => current?.id === id ? payload : current);
+      } catch { /* Preserve the open form during temporary disconnection. */ }
+      finally { busy = false; }
+    }, 3000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [detail?.id, waiving, authFetch, endpoint]);
 
   const waivePenalty = async () => {
     if (!detail || waiverReason.trim().length < 5) return;
@@ -338,6 +424,7 @@ export default function AssessmentMonitor() {
 
   return (
     <main className="monitor-page monitor-page--compact monitor-page--tests">
+      {projector && <AssessmentProjector attempts={sessionAttempts} title={`${test?.name ?? 'Контрольный срез'} · ${projectorSession?.name ?? ''}`} error={monitorError || sessionRosterError} lastUpdated={lastUpdated} refreshing={refreshing} onClose={() => setProjector(false)} onRefresh={() => void load(true)} />}
       <div className="monitor-container">
         <header className="monitor-header">
           <div>
@@ -366,7 +453,7 @@ export default function AssessmentMonitor() {
         <div className="monitor-period-tools"><label>Период<select disabled={savingStudent || savingPoints} value={period?.key ?? ''} onChange={e => { setEditing(null); setAttempts([]); setSearchParams({ period: e.target.value }); }}>{catalog?.periods.filter(p => p.testId === testId).map(p => <option key={p.key} value={p.key}>{p.name}{p.active ? ' · текущий' : ' · архив'}</option>)}</select></label><button className="monitor-export" type="button" disabled={!catalog?.periodsAvailable || !period?.active || stats.active > 0} onClick={() => setNewPeriodOpen(true)}>Начать новый период</button><form className="monitor-grade-settings" onSubmit={e => { e.preventDefault(); void saveMaxPoints(String(new FormData(e.currentTarget).get('maxPoints'))); }}><label>Макс. балл<input key={`${period?.key}:${maxPoints}`} name="maxPoints" type="number" min="0.1" max="1000" step="0.1" required defaultValue={maxPoints} /></label><button type="submit" disabled={savingPoints || !period || !catalog?.periodsAvailable}>{savingPoints ? 'Сохраняем…' : 'Сохранить'}</button></form><span>{`${attempts.length} работ`}</span></div>
         {newPeriodOpen && <section className="monitor-new-period"><h2>Начать с чистого листа</h2><p>Период «{period?.name}» останется в архиве со всеми результатами, ответами и событиями. Новые участники будут проходить работу в новом периоде.</p><label>Название нового периода<input maxLength={120} value={periodName} onChange={e => setPeriodName(e.target.value)} placeholder="Например: 2027–2028"/></label><div><button className="monitor-export" disabled={creatingPeriod || periodName.trim().length < 2} onClick={() => void createPeriod()}>{creatingPeriod ? 'Создаём…' : 'Сохранить прежний период и открыть новый'}</button><button className="monitor-export" disabled={creatingPeriod} onClick={() => setNewPeriodOpen(false)}>Отмена</button></div></section>}
 
-        {period && <AssessmentSessionManager key={period.key} endpoint={endpoint} period={period.key} testId={testId ?? 'mechanics'} active={period.active} />}
+        {period && <AssessmentSessionManager key={period.key} endpoint={endpoint} period={period.key} testId={testId ?? 'mechanics'} active={period.active} onSessionChange={setProjectorSession} onSessionError={setSessionRosterError} participantActions={<button type="button" className="monitor-export exam-current-assessment" onClick={() => setProjector(true)}>Текущий срез</button>} />}
 
         <section className="monitor-panel">
           <div className="monitor-toolbar">
@@ -385,7 +472,7 @@ export default function AssessmentMonitor() {
             <button type="button" className="monitor-export" onClick={exportCsv} disabled={!visibleAttempts.length}>Экспорт CSV</button>
           </div>
 
-          <div className="monitor-table-scroll"><table className="monitor-table"><thead><tr>{['Студент', 'Группа', 'Статус', testId === 'midterm' ? 'Задания' : 'Задачи', 'Оценка', 'Штраф', 'События', 'Сдано / осталось', 'Вариант', ''].map((label, i) => <th key={i}>{label}</th>)}</tr></thead><tbody>
+          <div className="monitor-table-scroll"><table className="monitor-table assessment-attempt-table"><thead><tr>{['Студент', 'Группа', 'Статус', testId === 'midterm' ? 'Задания' : 'Задачи', 'Оценка', 'Штраф', 'События', 'Вне страницы', 'Сдано / осталось', 'Вариант', ''].map((label, i) => <th key={i}>{label}</th>)}</tr></thead><tbody>
             {visibleAttempts.map(attempt => <Fragment key={attempt.id}><tr>
               <td><button className="monitor-student-link" onClick={() => void openDetail(attempt.id)}>{attempt.student ? `${attempt.student.lastName} ${attempt.student.firstName}` : 'Без имени'}</button>{attempt.archived && <small className="monitor-retry-note">Архив</small>}</td>
               <td>{normalizeMonitorGroup(attempt.student?.group ?? '') ?? attempt.student?.group ?? '—'}</td>
@@ -394,6 +481,7 @@ export default function AssessmentMonitor() {
               <td>{attempt.score === null ? '—' : <><strong>{gradeFor(attempt).points?.toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}<small className="monitor-grade-max"> / {maxPoints}</small></strong><small>{gradeFor(attempt).percent?.toLocaleString('ru-RU')}%</small></>}</td>
               <td>{attempt.penaltyPoints ? `−${attempt.penaltyPoints}` : '—'}</td>
               <td className={attempt.violationsCount ? 'monitor-event-warning' : ''}>{attempt.violationsCount}</td>
+              <td className={attempt.absence?.ongoing ? 'monitor-event-warning monitor-absence-cell' : 'monitor-absence-cell'} title={attempt.absence?.unknownCount ? `Без данных о длительности: ${attempt.absence.unknownCount}. Подробности — в журнале студента.` : 'Приблизительное время по полученным событиям'}>{attempt.absence ? attempt.absence.totalMs > 0 || attempt.absence.ongoing ? <>{formatAbsence(attempt.absence.totalMs)}{attempt.absence.ongoing && <small>Страница скрыта</small>}{attempt.absence.unknownCount > 0 && <small>Есть без длительности</small>}</> : attempt.absence.unknownCount ? 'Нет данных' : '—' : '—'}</td>
               <td>{attempt.status === 'active' ? formatRemaining(attempt.expiresAt, now) : formatDate(attempt.submittedAt)}</td>
               <td className="monitor-variant-cell" title={`Код работы: ${attempt.variantCode}`}>{attempt.student?.variantNumber ?? attempt.variantCode}</td>
               <td><div className="monitor-row-actions">
@@ -408,7 +496,7 @@ export default function AssessmentMonitor() {
                 </button>
               </div></td>
             </tr>
-              {editing?.id === attempt.id && <tr className="monitor-student-editor-row"><td colSpan={10}>
+              {editing?.id === attempt.id && <tr className="monitor-student-editor-row"><td colSpan={11}>
                 <form ref={focusEditor} className="monitor-student-editor" onSubmit={e => { e.preventDefault(); void saveStudent(); }} aria-label={`Редактирование данных ${attempt.student?.lastName ?? 'студента'}`}>
                   {(['lastName', 'firstName'] as const).map(key => <label key={key}>{key === 'lastName' ? 'Фамилия' : 'Имя'}<input disabled={savingStudent} required minLength={2} maxLength={60} value={editing.student[key]} onChange={e => setEditing({ ...editing, student: { ...editing.student, [key]: e.target.value } })}/></label>)}
                   <label className="monitor-editor-group">Группа<select disabled={savingStudent} required value={editing.student.group} onChange={e => setEditing({ ...editing, student: { ...editing.student, group: e.target.value } })}><option value="" disabled>Выберите группу</option>{editableGroups.map(group => <option key={group}>{group}</option>)}</select></label>
@@ -417,7 +505,7 @@ export default function AssessmentMonitor() {
                 </form>
               </td></tr>}
             </Fragment>)}
-            {!visibleAttempts.length && <tr><td colSpan={10} className="monitor-empty">По выбранному фильтру работ нет.</td></tr>}
+            {!visibleAttempts.length && <tr><td colSpan={11} className="monitor-empty">По выбранному фильтру работ нет.</td></tr>}
           </tbody></table></div>
         </section>
       </div>
@@ -441,12 +529,17 @@ export default function AssessmentMonitor() {
                   <div><span>Начало</span><strong>{formatDate(detail.startedAt)}</strong></div>
                   <div><span>Сдача</span><strong>{formatDate(detail.submittedAt)}</strong></div>
                   <div><span>Результат</span><strong>{detail.score === null ? 'Ещё выполняет' : `${detail.score}/${detail.maxScore}`}</strong></div>
-                  <div><span>События</span><strong>{detail.violations.length}</strong></div>
+                  <div><span>События</span><strong>{detail.violations.filter(e => e.type !== 'tab-visible').length}</strong></div>
                 </div>
                 <section className="monitor-policy-note">
-                  {detail.policyVersion === 1 ? <>
-                    <p>Итог: <b>{detail.finalPercent === null ? 'После сдачи' : `${detail.finalPercent}%`}</b>. Снижение: <b>{detail.penaltyPoints ?? 0} п. п.</b> из 10.</p>
-                    <p>Первый эпизод каждой категории — предупреждение; повторно: скрытие страницы / выход из полного экрана −1 п. п., копирование / вырезание / вставка / печать −2 п. п. Связанные сигналы за 10 секунд объединяются. Выделение текста и скриншоты не штрафуются автоматически.</p>
+                  {detail.policyVersion ? <>
+                    <p>Итог: <b>{detail.finalPercent === null ? 'После сдачи' : `${detail.finalPercent}%`}</b>. Снижение: <b>{detail.penaltyPoints ?? 0} п. п.</b> из 100.</p>
+                    {detail.policyVersion === 2 ? <AssessmentPenaltyRules language="ru" /> : <p>Первый эпизод каждой категории — предупреждение; повторно: скрытие страницы / выход из полного экрана −1 п. п., копирование / вырезание / вставка / печать −2 п. п. Связанные сигналы за 10 секунд объединяются. Выделение текста и скриншоты не штрафуются автоматически.</p>}
+                    {!detail.waiverReason && <form className="monitor-manual-penalty" onSubmit={event => { event.preventDefault(); void addPenalty(); }}>
+                      <label>Добавить штраф, п. п.<input type="number" min="1" max="100" step="1" required value={manualPoints} onChange={event => setManualPoints(event.target.value)} disabled={waiving}/></label>
+                      <label>Причина штрафа<input required minLength={5} maxLength={300} value={manualReason} onChange={event => setManualReason(event.target.value)} disabled={waiving} placeholder="Что наблюдал преподаватель"/></label>
+                      <button type="submit" disabled={waiving || !Number.isInteger(Number(manualPoints)) || Number(manualPoints) < 1 || Number(manualPoints) > 100 || manualReason.trim().length < 5}>{waiving ? 'Сохраняем…' : `Назначить −${manualPoints || '0'} п. п.`}</button>
+                    </form>}
                     {detail.waiverReason ? <p>Штрафы отменены: {detail.waiverReason}</p> : <><label>Причина отмены штрафов<input value={waiverReason} onChange={e => setWaiverReason(e.target.value)} maxLength={300} placeholder="Например: технический сбой устройства"/></label><button type="button" disabled={waiving || waiverReason.trim().length < 5} onClick={() => void waivePenalty()}>{waiving ? 'Сохраняем…' : 'Отменить штрафы за эту попытку'}</button></>}
                   </> : <p>Попытка начата до введения штрафов. Оценка не снижается.</p>}
                 </section>
@@ -472,8 +565,9 @@ export default function AssessmentMonitor() {
                 </div>
                 <section className="monitor-violations">
                   <h3>Журнал событий</h3>
-                  {detail.violations.length ? detail.violations.map((violation, index) => (
-                    <div key={`${violation.at}-${index}`}><strong>{EVENT_LABELS[violation.type] ?? `Другое событие: ${violation.type}`}</strong><span>{formatDate(violation.at)}</span></div>
+                  {detailAbsence && <div className="monitor-absence-summary"><strong>Вне страницы: {formatAbsence(detailAbsence.totalMs)}</strong><span>{detailAbsence.ongoing ? 'Страница скрыта · возвращение пока не зафиксировано' : 'Приблизительно, по времени получения событий сервером'}{detailAbsence.unknownCount > 0 && ` · Без данных о длительности: ${detailAbsence.unknownCount}`}</span></div>}
+                  {detail.violations.some(e => e.type !== 'tab-visible') ? detail.violations.map((violation, index) => violation.type === 'tab-visible' ? null : (
+                    <div key={`${violation.at}-${index}`}><strong>{EVENT_LABELS[violation.type] ?? `Другое событие: ${violation.type}`}{violation.type === 'tab-hidden' && <small className="monitor-absence-label">{(() => { const episode = detailAbsence?.episodes.find(e => e.index === index); return !episode || episode.durationMs === null ? 'Длительность неизвестна' : `${formatAbsence(episode.durationMs)} · ${episode.ongoing ? 'возвращение пока не зафиксировано' : episode.end ? `вернулся: ${formatDate(new Date(episode.end).toISOString())}` : 'до завершения работы; возвращение не зафиксировано'}`; })()}</small>}{violation.type === 'manual-penalty' && `: −${violation.points} п. п. · ${violation.reason}`}</strong><span>{formatDate(violation.at)}</span><button className="monitor-event-delete" type="button" disabled={waiving} title="Удалить событие" aria-label={`Удалить событие: ${EVENT_LABELS[violation.type] ?? violation.type}, ${formatDate(violation.at)}`} onClick={() => void deleteEvent(index, violation)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button></div>
                   )) : <p>Нарушений не зафиксировано.</p>}
                 </section>
               </>

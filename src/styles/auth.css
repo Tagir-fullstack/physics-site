@@ -1079,3 +1079,6 @@
 .a11y-light-theme .auth-tier-indicator--pro { color:#1e65b5; border-color:#397fc9; }
 .a11y-light-theme .user-preview-label { color: #87520e; }
 .user-menu-item:focus-visible { outline: 2px solid #6a9dd4; outline-offset: -3px; }
+
+.auth-tier-indicator--lite { color:#85b7f1; border-color:#4d92e5; }
+.a11y-light-theme .auth-tier-indicator--lite { color:#1e65b5; border-color:#397fc9; }

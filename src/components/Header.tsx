@@ -251,6 +251,7 @@ export default function Header() {
                       <button className="dropdown-item nav-lab-item" onClick={() => handleLinkClick('/labs/oberbeck')}><span>Маятник Обербека</span></button>
                       <button className="dropdown-item nav-lab-item" onClick={() => handleLinkClick('/labs/clement-desormes')}><span>Метод Клемана—Дезорма</span></button>
                       <button className="dropdown-item nav-lab-item" onClick={() => handleLinkClick('/labs/electrostatics')}><span>Электростатические поля</span></button>
+                      <button className="dropdown-item nav-lab-item" onClick={() => handleLinkClick('/labs/capacitance')}><span>Ёмкость конденсатора</span></button>
                     </div>
                   </div>
                 </div>

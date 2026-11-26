@@ -1,0 +1,13 @@
+
+.exam-penalty-rules-title { display: block; font-size: 1rem; line-height: 1.35; }
+.exam-penalty-rules dl { margin: 12px 0; }
+.exam-penalty-rules dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid #ffffff45; }
+.exam-penalty-rules dt { line-height: 1.4; }
+.exam-penalty-rules dd { margin: 0; white-space: nowrap; font-weight: 800; font-variant-numeric: tabular-nums; }
+.exam-penalty-rules ul { display: grid; gap: 8px; margin: 0; padding-left: 18px; font-size: .85rem; line-height: 1.45; }
+
+.exam-penalty-rules { padding: .85rem 1rem; border: 1px solid #ff4355; border-radius: 8px; background: #d51b30 !important; color: #fff !important; font-size: .9rem; text-align: left; }
+:is(.assessment-shell, .exam-entry-page, .monitor-page) .exam-penalty-rules :is(dt, dd, li, ul, strong),
+.a11y-light-theme .exam-penalty-rules :is(dt, dd, li, ul, strong) { color: #fff !important; }
+.a11y-light-theme .exam-penalty-rules { background: #d51b30 !important; color: #fff !important; }
+.assessment-policy-note > .exam-penalty-rules { padding: 0; border: 0; border-radius: 0; }

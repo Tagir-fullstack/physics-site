@@ -84,7 +84,7 @@ export default function Account() {
   const [serverAccess, setAccountAccess] = useState<AccountAccessState | null>(null);
   const [accessError, setAccessError] = useState<{ userId: string; attempt: number; message: string } | null>(null);
   const [accessAttempt, setAccessAttempt] = useState(0);
-  const accountAccess = serverAccess && isBasicPreview ? { ...serverAccess, isPremium: false } : serverAccess;
+  const accountAccess = serverAccess && isBasicPreview ? { ...serverAccess, isPremium: false, isLite:false, liteUntil:null } : serverAccess;
   const userId = user?.id;
   const identity: ProfileIdentity = { lastName: workProfile?.lastName ?? profile?.last_name ?? clerkUser?.lastName ?? '', firstName: workProfile?.firstName ?? profile?.first_name ?? clerkUser?.firstName ?? '', group: workProfile?.group ?? '' };
   const [copiedId, setCopiedId] = useState(false);

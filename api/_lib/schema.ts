@@ -545,3 +545,18 @@ export const electrostaticsInstrumentQuotas = pgTable('electrostatics_instrument
   check('electrostatics_instrument_quotas_tokens_check',sql`${table.tokens} >= 0 and ${table.tokens} <= 12`),
   check('electrostatics_instrument_quotas_measurements_check',sql`${table.measurements} between 0 and 5000`),
 ])
+
+// Lab 7 discussion only. Private submissions are stored separately.
+export const capacitanceCommentModeration=pgTable('capacitance_comment_moderation',{
+ userId:varchar('user_id',{length:128}).primaryKey(),authorName:varchar('author_name',{length:255}).notNull(),
+ warnings:smallint('warnings').notNull().default(0),blocked:boolean('blocked').notNull().default(false),
+ lastPostAt:timestamp('last_post_at',{withTimezone:true}),updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[check('capacitance_comment_moderation_warnings_check',sql`${t.warnings} between 0 and 3`)])
+export const capacitanceCommentAttempts=pgTable('capacitance_comment_attempts',{
+ userId:varchar('user_id',{length:128}).notNull().references(()=>capacitanceCommentModeration.userId,{onDelete:'cascade'}),
+ requestId:uuid('request_id').notNull(),contentHash:varchar('content_hash',{length:64}).notNull(),rejected:boolean('rejected').notNull(),processed:boolean('processed').notNull().default(false),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[primaryKey({columns:[t.userId,t.requestId]})])
+export const capacitanceComments=pgTable('capacitance_comments',{
+ id:uuid('id').primaryKey(),userId:varchar('user_id',{length:128}).notNull().references(()=>capacitanceCommentModeration.userId,{onDelete:'cascade'}),
+ authorName:varchar('author_name',{length:255}).notNull(),content:text('content').notNull(),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[index('capacitance_comments_recent').on(t.createdAt,t.id),uniqueIndex('capacitance_comments_user_id_id_key').on(t.userId,t.id),check('capacitance_comments_content_check',sql`char_length(${t.content}) between 2 and 1500`)])

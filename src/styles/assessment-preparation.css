@@ -1,0 +1,33 @@
+.assessment-preparation {
+  position: fixed; inset: 0; margin: 0; box-sizing: border-box;
+  width: 100%; max-width: none; height: 100dvh; max-height: none;
+  padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  border: 0; background: #111; color: #f5f5f5; font-family: inherit; overflow-y: auto;
+}
+.assessment-preparation[open] { display: flex; }
+.assessment-preparation::backdrop { background: #111; }
+.assessment-preparation-content { width: min(560px, 100%); margin: auto; }
+.assessment-preparation-icon { display: block; margin-bottom: 16px; color: #ff7878; }
+.assessment-preparation-kicker { color: #ffb4b4; font-size: .8rem; font-weight: 700; letter-spacing: .06em; }
+.assessment-preparation h1 { margin: 12px 0 16px; font-size: clamp(1.7rem, 6vw, 2.5rem); line-height: 1.1; }
+.assessment-preparation h1:focus { outline: none; }
+.assessment-preparation p { margin: 0; color: #d0d0d0; font-size: 1rem; line-height: 1.5; }
+.assessment-preparation-rule { margin: 20px 0; padding: 16px; border: 1px solid #ff7878; border-left-width: 4px; border-radius: 10px; background: #d51b30; }
+.assessment-preparation-rule strong { display: block; font-size: 1.15rem; line-height: 1.35; color: #fff; }
+.assessment-preparation-rule p { margin-top: 10px; color: #ffe2e2; }
+.assessment-preparation-check { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; min-height: 44px; box-sizing: border-box; cursor: pointer; line-height: 1.45; }
+.assessment-preparation-check input { flex-shrink: 0; width: 22px; height: 22px; margin: 0; accent-color: #edbb32; }
+.assessment-preparation-confirm { width: 100%; min-height: 48px; margin-top: 12px; padding: 12px 16px; border: 1px solid #edbb32; border-radius: 10px; background: #edbb32; color: #161616; font: inherit; font-weight: 700; cursor: pointer; }
+.assessment-preparation-confirm:disabled { opacity: .45; cursor: default; }
+.assessment-preparation :is(input, button):focus-visible { outline: 3px solid #edbb32; outline-offset: 4px; }
+.a11y-light-theme .assessment-preparation { background: #fff !important; color: #222 !important; }
+.a11y-light-theme .assessment-preparation p { color: #434343 !important; }
+.a11y-light-theme :is(.assessment-preparation-icon, .assessment-preparation-kicker) { color: #a51b2c !important; }
+.a11y-light-theme .assessment-preparation-rule { background: #d51b30 !important; border-color: #ff4355 !important; }
+.a11y-light-theme .assessment-preparation-rule strong { color: #fff !important; }
+@media (max-height: 600px) { .assessment-preparation-icon { width: 36px; height: 36px; margin-bottom: 8px; } .assessment-preparation-rule { margin: 14px 0; } }
+
+.assessment-preparation .assessment-preparation-swipe { margin: 0 0 16px; padding: 12px 16px; border-radius: 10px; background: #d51b30; color: #fff; font-weight: 600; }
+.a11y-light-theme .assessment-preparation .assessment-preparation-rule p,
+.a11y-light-theme .assessment-preparation .assessment-preparation-swipe { color: #fff !important; }
+.assessment-preparation-icon, .assessment-preparation-kicker { color: #ff4355; }

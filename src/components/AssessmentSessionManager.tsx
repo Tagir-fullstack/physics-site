@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useApiClient } from '../lib/apiClient'
 import SessionDateTimeInput from './SessionDateTimeInput'
 import '../styles/assessment-sessions.css'
 
-type Participant = { id: string; student: { lastName: string; firstName: string; group: string }; status: string; submittedAt: string | null; joinedAt: string; expiresAt: string; extraSeconds: number; extensionReason: string | null }
-type ExamSession = { id: string; name: string; code: string; opensAt: string; startsAt: string; endsAt: string; endedAt: string | null; durationMinutes: number; participants: Participant[] }
+type Participant = { id: string; attemptId?: string | null; student: { lastName: string; firstName: string; group: string }; status: string; submittedAt: string | null; joinedAt: string; expiresAt: string; extraSeconds: number; extensionReason: string | null }
+export type ExamSession = { id: string; name: string; code: string; opensAt: string; startsAt: string; endsAt: string; endedAt: string | null; durationMinutes: number; participants: Participant[] }
 type Payload = { sessions: ExamSession[]; sessionsRequired: boolean; revealAt: string | null; serverNow: string; error?: string }
 const localInput = (value: string | number) => { const d = new Date(value); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16) }
 const date = (value: string) => new Date(value).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
-export default function AssessmentSessionManager({ endpoint, period, active }: { endpoint: string; period: string; testId: string; active: boolean }) {
+export default function AssessmentSessionManager({ endpoint, period, active, participantActions, onSessionChange, onSessionError }: { endpoint: string; period: string; testId: string; active: boolean; participantActions?: ReactNode; onSessionChange?: (session: ExamSession | null) => void; onSessionError?: (message: string) => void }) {
   const { authFetch } = useApiClient()
   const [data, setData] = useState<Payload | null>(null)
   const [error, setError] = useState('')
@@ -23,14 +23,14 @@ export default function AssessmentSessionManager({ endpoint, period, active }: {
     const payload = await response.json() as Payload
     if (!response.ok) throw Error(payload.error || 'Не удалось загрузить сеансы.')
     if (!Array.isArray(payload.sessions)) throw Error('Сервер не вернул список сеансов. Обновите страницу после обновления сервера.')
-    setData(payload)
-  }, [authFetch, endpoint, period])
+    setData(payload); onSessionError?.('')
+  }, [authFetch, endpoint, period, onSessionError])
   useEffect(() => {
     let live = true
-    const update = () => { if (live) void load().catch(e => { if (live) setError(e instanceof Error ? e.message : 'Нет связи.') }) }
+    const update = () => { if (live) void load().catch(e => { if (live) { const message = e instanceof Error ? e.message : 'Нет связи.'; setError(message); onSessionError?.(message) } }) }
     update(); const timer = window.setInterval(update, 5000)
     return () => { live = false; window.clearInterval(timer) }
-  }, [load])
+  }, [load, onSessionError])
   const action = async (body: Record<string, unknown>) => {
     if (busy) return false
     setBusy(true); setError(''); setNotice('')
@@ -48,6 +48,7 @@ export default function AssessmentSessionManager({ endpoint, period, active }: {
     finally { setBusy(false) }
   }
   const session = data?.sessions.find(s => s.id === selected) ?? data?.sessions[0]
+  useEffect(() => { onSessionChange?.(session ?? null) }, [session, onSessionChange])
   const now = data ? Date.parse(data.serverNow) : Date.now()
   const closed = !!session && (Boolean(session.endedAt) || Date.parse(session.endsAt) <= now)
   const started = !!session && Date.parse(session.startsAt) <= now
@@ -79,7 +80,7 @@ export default function AssessmentSessionManager({ endpoint, period, active }: {
         { label: 'За 10 мин до старта', value: () => Date.parse(session.startsAt) - 10 * 60_000 },
         { label: 'За 15 мин до старта', value: () => Date.parse(session.startsAt) - 15 * 60_000 },
       ]} /><button className="monitor-export" disabled={busy}>Сохранить время входа</button><small>Часовой пояс: {Intl.DateTimeFormat().resolvedOptions().timeZone}. Меняется только вход в зал — общий старт и окончание остаются прежними. Уже зарегистрированные участники сохраняют допуск.</small></form>}
-      <div className="exam-session-toolbar"><span>Вошли: {participants.length} · допущены: {participants.filter(p => p.status === 'admitted').length} · ожидают допуска: {participants.filter(p => p.status === 'pending').length}</span>{!started && !closed && <button className="monitor-export" disabled={busy} onClick={() => { if (window.confirm(`Начать сеанс «${session.name}» сейчас? Вход без ручного допуска закроется. Длительность — ${session.durationMinutes} минут.`)) void action({ action: 'startSession', sessionId: session.id }) }}>Начать сейчас</button>}{!closed && <button className="monitor-export" disabled={busy} onClick={() => { if (window.confirm('Завершить работу для всех участников сейчас? Новые ответы больше не будут приниматься.')) void action({ action: 'endSession', sessionId: session.id }) }}>Завершить сеанс</button>}</div>
+      <div className="exam-session-toolbar"><span>Вошли: {participants.length} · допущены: {participants.filter(p => p.status === 'admitted').length} · ожидают допуска: {participants.filter(p => p.status === 'pending').length}</span>{participantActions}{!started && !closed && <button className="monitor-export" disabled={busy} onClick={() => { if (window.confirm(`Начать сеанс «${session.name}» сейчас? Вход без ручного допуска закроется. Длительность — ${session.durationMinutes} минут.`)) void action({ action: 'startSession', sessionId: session.id }) }}>Начать сейчас</button>}{!closed && <button className="monitor-export" disabled={busy} onClick={() => { if (window.confirm('Завершить работу для всех участников сейчас? Новые ответы больше не будут приниматься.')) void action({ action: 'endSession', sessionId: session.id }) }}>Завершить сеанс</button>}</div>
       <div className="monitor-table-scroll"><table className="exam-participants-table"><thead><tr><th>Студент / ОП</th><th>Вошёл</th><th>Допуск</th><th>Осталось</th><th>Действия</th></tr></thead><tbody>{participants.map(p => <tr key={p.id}><td>{p.student.lastName} {p.student.firstName}<small>{p.student.group}</small></td><td>{date(p.joinedAt)}</td><td>{p.submittedAt ? 'Работа сдана' : p.status === 'pending' ? 'Заявка опоздавшего' : p.status === 'rejected' ? 'Отклонён' : 'Допущен'}</td><td>{p.submittedAt || p.status !== 'admitted' ? '—' : `${Math.max(0, Math.ceil((Date.parse(p.expiresAt) - Math.max(now, Date.parse(session.startsAt))) / 60_000))} мин`}{p.extraSeconds > 0 && <small>+{p.extraSeconds / 60} мин · {p.extensionReason}</small>}</td><td>{p.status === 'pending' && !closed && <div className="exam-participant-actions"><button className="monitor-export" disabled={busy} onClick={() => void action({ action: 'decideParticipant', sessionId: session.id, participantId: p.id, admit: true })}>Допустить на оставшееся время</button><button className="monitor-export" disabled={busy} onClick={() => void action({ action: 'decideParticipant', sessionId: session.id, participantId: p.id, admit: false })}>Отклонить</button></div>}{p.status === 'admitted' && !p.submittedAt && !session.endedAt && <button className="monitor-export" disabled={busy} onClick={() => {
         const minutes = window.prompt(`Дополнительные минуты для ${p.student.lastName} ${p.student.firstName}`, '5'); if (minutes === null) return
         const reason = window.prompt('Причина продления (не менее 5 символов)'); if (reason === null) return

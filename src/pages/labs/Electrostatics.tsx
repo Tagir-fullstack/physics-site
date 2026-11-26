@@ -1,3 +1,4 @@
+import LabPageHeader from '../../components/LabPageHeader'
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useApiClient } from '../../lib/apiClient'
@@ -193,7 +194,7 @@ function PersonalElectrostatics() {
   const controls = profile && user && isPremium ? <ElectroVariantControls key={`${user.id}:${profile.id}:${monitorPath}:${practiceNumber ?? profile.variantNumber}`} monitorPath={monitorPath} number={practiceNumber ?? profile.variantNumber ?? 1} custom={practiceNumber !== null} onApply={number => { if (!isPremium) return; setSelection({ userId: user.id, studentId: profile.id, number }); setRevision(n => n + 1) }} onReset={() => { setSelection(null); setRevision(n => n + 1) }}/> : null
   const assignedNumber = profile?.variantNumber
   const variant = useMemo(() => electroVariant(practiceNumber ?? assignedNumber ?? 1, profile?.id), [practiceNumber, assignedNumber, profile?.id])
-  return <main className="es-page"><div className="es-container"><header className="es-heading"><span>ИНТЕРАКТИВНАЯ ЛАБОРАТОРИЯ №6</span><h1>Исследование электростатических полей</h1></header>
+  return <main className="es-page lab-page-shell"><div className="es-container"><LabPageHeader number={6} title="Исследование электростатических полей"/>
 
     {loading ? <section className="es-panel" role="status">Загружаем профиль…</section> : error ? <section className="es-panel"><p role="alert">{error}</p><button onClick={() => void refresh()}>Повторить</button></section> : !profile ? <section className="es-panel"><h2>Ваши данные для лабораторной</h2><StudentIdentityForm start onComplete={setProfile}/></section> : !assignedNumber ? <section className="es-panel"><p>У профиля ещё нет постоянного номера варианта. Обновите профиль перед началом работы.</p><button onClick={() => void refresh()}>Обновить профиль</button></section> : <>
       <Experiment key={`${profile.id}:${variant.number}:geometry-${variant.revision ?? 'legacy'}:${practiceNumber === null ? 'assigned' : 'practice'}:${revision}:${isPremium ? 'pro' : 'basic'}`} variant={variant} student={profile} practice={practiceNumber !== null} variantControls={controls} monitorPath={monitorPath}/>

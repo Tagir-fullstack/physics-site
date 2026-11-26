@@ -1,0 +1,7 @@
+import {useRef,useState} from 'react'
+import {capNumber} from '../lib/capacitance'
+export default function CapacitanceManualReading({disabled,onRecord}:{disabled:boolean;onRecord:(u:string,integral:string)=>void}){
+ const dialog=useRef<HTMLDialogElement>(null),trigger=useRef<HTMLButtonElement>(null)
+ const [u,setU]=useState(''),[integral,setIntegral]=useState(''),[error,setError]=useState('')
+ return <><button ref={trigger} disabled={disabled} onClick={()=>{setU('');setIntegral('');setError('');dialog.current?.showModal()}}>Записать вручную · Lite</button><dialog ref={dialog} className="cap-manual-dialog" aria-labelledby="cap-reading-title" onClose={()=>trigger.current?.focus()}><form onSubmit={e=>{e.preventDefault();const a=capNumber(u),b=capNumber(integral);if(!Number.isFinite(a)||!Number.isFinite(b)||a<.1||a>2||b<=0||b>=10){setError('Введите U от 0,1 до 2 В и V₂ больше 0 и меньше 10 В.');return}onRecord(u.trim(),integral.trim());dialog.current?.close()}}><h2 id="cap-reading-title">Ваши показания приборов</h2><label>V₁, В<input autoFocus inputMode="decimal" value={u} onChange={e=>setU(e.target.value)} maxLength={32} required/></label><label>Максимум V₂, В<input inputMode="decimal" value={integral} onChange={e=>setIntegral(e.target.value)} maxLength={32} required/></label>{error&&<p role="alert">{error}</p>}<div className="cd-actions"><button className="cd-primary">В таблицу</button><button type="button" onClick={()=>dialog.current?.close()}>Отмена</button></div></form></dialog></>
+}

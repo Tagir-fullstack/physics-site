@@ -1,4 +1,5 @@
 import './env.js'
+import { activeLiteUntil } from '../../src/lib/lite.js'
 import { createPublicKey } from 'node:crypto'
 import { createClerkClient, verifyToken } from '@clerk/backend'
 import type { VercelRequest } from '@vercel/node'
@@ -84,6 +85,7 @@ export type ClerkUser = {
   userId: string
   email: string
   isPremium: boolean
+  liteUntil?: string | null
   accessRole?: 'admin' | 'user'
 }
 
@@ -139,6 +141,7 @@ export async function getClerkUser(req: VercelRequest): Promise<ClerkUser | null
       userId,
       email: (email || '').toLowerCase(),
       isPremium: premiumFromMetadata(user.publicMetadata, user.privateMetadata) || await billingHasPremium(userId),
+      liteUntil: activeLiteUntil(user.privateMetadata.capacitanceLiteUntil),
       accessRole: user.publicMetadata.accessRole === 'admin' ? 'admin' : 'user',
     }
   } catch (error) {
@@ -159,6 +162,11 @@ export function isAdmin(user: ClerkUser | null): boolean {
 export function hasPremiumAccess(user: ClerkUser | null): boolean {
   return isAdmin(user) || Boolean(user?.isPremium)
 }
+
+export function hasLiteAccess(user: ClerkUser | null): boolean {
+  return hasPremiumAccess(user) || Boolean(activeLiteUntil(user?.liteUntil))
+}
+
 
 export async function requireAdmin(req: VercelRequest) {
   const user = await getClerkUser(req)
