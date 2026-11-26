@@ -330,7 +330,9 @@ function AssessmentRunner({ assessment = 'mechanics', practice = false, particip
     return () => {
       cancelled = true;
     };
-  }, [authFetch, authLoading, endpoint, user, language, participantStudent]);
+    // Access checks refresh the auth user object on focus and every minute.
+    // Resume only when the account itself changes, preserving unsaved input.
+  }, [authFetch, authLoading, endpoint, user?.id, language, participantStudent]);
 
   useEffect(() => {
     setQuizActive(Boolean(active));

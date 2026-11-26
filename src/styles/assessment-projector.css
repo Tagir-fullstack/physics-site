@@ -10,7 +10,7 @@
 .assessment-projector :is(button,select):focus-visible { outline: 3px solid #f3bf30; outline-offset: 2px; }
 .assessment-projector-feed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: #ccc; font-size: 13px; }
 .assessment-projector-feed.stale, .assessment-projector-error { padding: 8px 12px; border-radius: 8px; background: #d51b30; color: #fff; }
-.assessment-projector-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--projector-columns), minmax(110px,1fr)); grid-template-rows: repeat(var(--projector-rows), minmax(70px,1fr)); gap: 6px; overflow: auto; align-content: start; }
+.assessment-projector-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--projector-columns), minmax(110px,1fr)); grid-template-rows: repeat(var(--projector-rows), minmax(70px,max-content)); gap: 6px; overflow: auto; align-content: start; }
 .assessment-projector-student { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 5px 8px; border: 1px solid #656565; border-radius: 8px; background: #202020; color: #fff; min-width: 0; overflow-wrap: anywhere; font-size: 14px; line-height: 1.15; }
 .assessment-projector-student > strong { font-weight: 700; font-size: 14px; }
 .assessment-projector-student > span { font-size: 13px; }
@@ -41,7 +41,6 @@
 @media (max-width:720px) { .assessment-projector-controls { display: grid; grid-template-columns: 1fr 1fr; align-items: end; } .assessment-projector-controls label { min-width: 0; } }
 
 /* Full names wrap inside their own card; dense grids may scroll rather than overlap. */
-.assessment-projector-grid { grid-template-rows: repeat(var(--projector-rows), minmax(min-content, 1fr)); }
 .assessment-projector-student { justify-content: flex-start; gap: 2px; padding: 6px 8px; }
 .assessment-projector-student .assessment-projector-lastname { font-size: 13px; line-height: 1.15; }
 .assessment-projector-student .assessment-projector-firstname { font-size: 12px; line-height: 1.15; }
