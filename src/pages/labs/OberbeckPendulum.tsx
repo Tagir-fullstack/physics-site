@@ -49,7 +49,7 @@ function Plot({ rows, task, slope, intercept, smallRadius }: { rows: Row[]; task
 }
 
 export default function OberbeckPendulum({ variant = referenceVariant, variantCode, student }: { variant?: OberbeckVariant; variantCode?: string; student?: StudentProfile }) {
-  const { user, isLoading, isBasicPreview } = useAuth()
+  const { user, isLoading, isPremium } = useAuth()
   const { authFetch } = useApiClient()
   const [access, setAccess] = useState<{ userId: string; allowed: boolean; canLookup?: boolean; error: string } | null>(null)
   const [accessAttempt, setAccessAttempt] = useState(0)
@@ -69,12 +69,12 @@ export default function OberbeckPendulum({ variant = referenceVariant, variantCo
     return () => { live = false; controller.abort(); window.clearTimeout(timeout) }
   }, [authFetch, isLoading, userId, accessAttempt])
   const verified = !isLoading && !!userId && access?.userId === userId
-  const isPro = Boolean(verified && access?.allowed && !isBasicPreview)
+  const isPro = Boolean(verified && access?.allowed && isPremium)
   const custom = isPro && manual && manual.userId === userId ? manual.setup : null
   const current = custom ?? { variant, length: 10 }
   const manualKey = custom ? `manual:${userId}:${variantFingerprint(custom.variant)}:${custom.length}` : undefined
   const controls = isPro ? <OberbeckManualControls canLookup={access?.canLookup} setup={current} custom={!!custom} onApply={setup => { setManual({ userId: userId!, setup }); setRevision(n => n + 1) }} onReset={() => { setManual(null); setRevision(n => n + 1) }} /> : verified && access?.error ? <p className="ob-access-error" role="alert">{access.error} <button type="button" onClick={() => setAccessAttempt(n => n + 1)}>Повторить</button></p> : null
-  return <OberbeckSimulation key={`${manualKey ?? 'assigned'}:${revision}`} variant={current.variant} variantCode={variantCode} student={student} isPro={isPro} canMonitor={Boolean(verified && access?.canLookup)} accessLoading={isLoading || Boolean(userId && !verified)} advancedControls={controls} custom={!!custom} initialLength={current.length} manualNotebookKey={manualKey} />
+  return <OberbeckSimulation key={`${manualKey ?? 'assigned'}:${revision}`} variant={current.variant} variantCode={variantCode} student={student} isPro={isPro} canMonitor={Boolean(isPro && access?.canLookup)} accessLoading={isLoading || Boolean(userId && !verified)} advancedControls={controls} custom={!!custom} initialLength={current.length} manualNotebookKey={manualKey} />
 }
 
 function OberbeckSimulation({ variant, variantCode, student, isPro, canMonitor, accessLoading: isLoading, advancedControls, custom, initialLength, manualNotebookKey }: { variant: OberbeckVariant; variantCode?: string; student?: StudentProfile; isPro: boolean; canMonitor: boolean; accessLoading: boolean; advancedControls: ReactNode; custom: boolean; initialLength: number; manualNotebookKey?: string }) {

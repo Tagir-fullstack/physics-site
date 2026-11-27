@@ -1,4 +1,7 @@
+import ProRouteGate from './components/ProRouteGate'
+import LabLoading from './components/LabLoading'
 import LabVariantBoundary from './components/LabVariantBoundary'
+import './styles/form-controls.css'
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
 import { useEffect, lazy, Suspense, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
@@ -60,6 +63,7 @@ const Teacher = lazy(() => import('./pages/Teacher'));
 const KtpList = lazy(() => import('./pages/teacher/KtpList'));
 const KtpNew = lazy(() => import('./pages/teacher/KtpNew'));
 const KtpView = lazy(() => import('./pages/teacher/KtpView'));
+const TeacherStudents = lazy(() => import('./pages/teacher/TeacherStudents'));
 const TeacherTests = lazy(() => import('./pages/teacher/TeacherTests'));
 const TeacherTestView = lazy(() => import('./pages/teacher/TeacherTestView'));
 const StudentTests = lazy(() => import('./pages/StudentTests'));
@@ -107,7 +111,8 @@ const ElectronSpin = lazy(() => import('./pages/quantum/ElectronSpin'));
 
 // Невидимый fallback - LoadingScreen уже показывает процесс загрузки
 function PageLoadingFallback() {
-  return <div style={{ minHeight: '50vh' }} />;
+  const {pathname}=useLocation();
+  return pathname.startsWith('/labs/') ? <LabLoading/> : <div style={{ minHeight: '50vh' }} />;
 }
 
 function App() {
@@ -120,11 +125,12 @@ function App() {
   }, [isInitialLoading]);
 
   return (
+    <Router>
     <AuthProvider>
     <AccessibilityProvider>
       <QuizModeProvider>
       {isInitialLoading && <LoadingScreen onComplete={() => setIsInitialLoading(false)} />}
-      <Router>
+      <>
         <ScrollToTop />
         <Canonical />
         <div style={{
@@ -136,7 +142,7 @@ function App() {
           <div className="site-page-content" style={{ flex: 1 }}>
             <Suspense fallback={<PageLoadingFallback />}>
               <AnimatePresence mode="wait">
-                <Routes>
+                <ProRouteGate><Routes>
                   <Route path="/" element={<Home />} />
                   <Route path="/register/*" element={<Register />} />
                   <Route path="/education" element={<EducationSetup />} />
@@ -161,6 +167,7 @@ function App() {
                   <Route path="/teacher/ktp" element={<KtpList />} />
                   <Route path="/teacher/ktp/new" element={<KtpNew />} />
                   <Route path="/teacher/ktp/:id" element={<KtpView />} />
+                  <Route path="/teacher/students" element={<TeacherStudents />} />
                   <Route path="/teacher/tests" element={<TeacherTests />} />
                   <Route path="/teacher/tests/:id" element={<TeacherTestView />} />
                   <Route path="/join/:code" element={<StudentTests />} />
@@ -215,17 +222,18 @@ function App() {
                   <Route path="/quantum/schrodinger" element={<SchrodingerEquation />} />
                   <Route path="/quantum/quantum-numbers" element={<QuantumNumbers />} />
                   <Route path="/quantum/electron-spin" element={<ElectronSpin />} />
-                </Routes>
+                </Routes></ProRouteGate>
               </AnimatePresence>
             </Suspense>
           </div>
           <Footer />
           <CookieNotice />
         </div>
-      </Router>
+      </>
       </QuizModeProvider>
     </AccessibilityProvider>
     </AuthProvider>
+    </Router>
   );
 }
 

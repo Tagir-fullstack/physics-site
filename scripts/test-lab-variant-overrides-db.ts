@@ -16,8 +16,20 @@ async function call(account:ClerkUser|null,query:Record<string,string>,body?:Rec
   await labVariantAdministration(req,res,account);return {status,payload}
 }
 try{
-  await sql`insert into student_profiles(id,last_name,first_name,student_group,identity_key,recovery_hash,clerk_id) values(${id}::uuid,${name},'Тест','B062',${id},${'a'.repeat(64)},${actor}),(${other}::uuid,${name},'Другой','B062',${other},${'b'.repeat(64)},${actor+'-other'})`
+  await sql`insert into student_profiles(id,last_name,first_name,student_group,identity_key,recovery_hash,clerk_id) values(${id}::uuid,${name},'Тест','B062',${id},${'a'.repeat(64)},${actor}),(${other}::uuid,${name},'Другой','B063',${other},${'b'.repeat(64)},${actor+'-other'})`
   const [profile]=await sql`select variant_number from student_profiles where id=${id}::uuid`,number=Number(profile.variant_number)
+  const names=await call(admin,{view:'students',q:name,sort:'name'})
+  assert.equal(names.status,200);assert.equal(names.payload.total,2);assert.equal(names.payload.hasMore,false)
+  assert.deepEqual((names.payload.students as Array<{id:string}>).map(s=>s.id),[other,id])
+  const numbers=await call(admin,{view:'students',q:name,sort:'number'})
+  assert.deepEqual((numbers.payload.students as Array<{id:string}>).map(s=>s.id),[id,other])
+  const grouped=await call(admin,{view:'students',q:name,group:'В063',sort:'group'})
+  assert.deepEqual((grouped.payload.students as Array<{id:string}>).map(s=>s.id),[other])
+  const exact=await call(admin,{view:'students',variant:String(number)})
+  assert.equal(exact.payload.total,1);assert.equal((exact.payload.students as Array<{id:string}>)[0].id,id)
+  assert.equal((await call(admin,{view:'students',sort:'score'})).status,400)
+  assert.equal((await call(admin,{view:'students',variant:'9007199254740991'})).status,400)
+  assert.equal((await call(admin,{view:'students',page:'-1'})).status,400)
   const student:ClerkUser={...admin,accessRole:'user',isPremium:true}
   assert.equal((await call(null,{id})).status,403)
   assert.equal((await call(student,{id})).status,403,'PRO does not grant editing')

@@ -60,8 +60,9 @@ function capModeLeads(sockets:CapSockets,wiring:CapWiring):CapLead[] {
   const i=sockets[0]?0:1
   return sockets[i]?[['a',`${i}a` as CapTerminal],[`${i}b` as CapTerminal,'b']]:[]
 }
-export type CapState = { power: boolean; mode: CapMode; sockets: CapSockets; leads: CapLead[]; wiring: CapWiring; voltage: number; position: 'A' | 'B'; reset: boolean; charge: number; input: number; output: number; targetOutput: number | null; overload: boolean; discharged: boolean; run: number }
-export const freshCap = (): CapState => ({ power: false, mode: 'reference', sockets: [null, null], leads: [], wiring: 'parallel', voltage: 0, position: 'A', reset: true, charge: 0, input: 0, output: 0, targetOutput: null, overload: false, discharged: false, run: 0 })
+/** output retains the captured peak; reading is the transient value shown by V₂. */
+export type CapState = { power: boolean; mode: CapMode; sockets: CapSockets; leads: CapLead[]; wiring: CapWiring; voltage: number; position: 'A' | 'B'; reset: boolean; charge: number; input: number; output: number; reading: number; targetOutput: number | null; overload: boolean; discharged: boolean; run: number }
+export const freshCap = (): CapState => ({ power: false, mode: 'reference', sockets: [null, null], leads: [], wiring: 'parallel', voltage: 0, position: 'A', reset: true, charge: 0, input: 0, output: 0, reading: 0, targetOutput: null, overload: false, discharged: false, run: 0 })
 export type CapAction = { type: 'lead'; from: CapTerminal; to: CapTerminal } | { type: 'clearLeads' } | { type: 'mount'; slot: 0 | 1; part: CapPart | null } | { type: 'wiring'; wiring: CapWiring } | { type: 'power' } | { type: 'mode'; mode: CapMode } | { type: 'voltage'; voltage: number } | { type: 'reset' } | { type: 'release' } | { type: 'charge' } | { type: 'discharge' }
 export function capAction(v: CapVariant, state: CapState, action: CapAction): CapState {
   const s = { ...state }
@@ -107,9 +108,9 @@ export function capAction(v: CapVariant, state: CapState, action: CapAction): Ca
     const wiring = action.mode === 'parallel' || action.mode === 'series' ? action.mode : s.wiring
     return { ...freshCap(), sockets, leads:capModeLeads(sockets,wiring), wiring, mode: action.mode, voltage: s.voltage, run: s.run }
   }
-  if (action.type === 'voltage') return s.power && s.position === 'A' && Number.isFinite(action.voltage) ? { ...s, voltage: Math.max(0, Math.min(15, Math.round(action.voltage * 100) / 100)), discharged: false } : s
+  if (action.type === 'voltage') return s.power && s.position === 'A' && Number.isFinite(action.voltage) ? { ...s, voltage: Math.max(0, Math.min(2, Math.round(action.voltage * 100) / 100)), discharged: false } : s
   if (!s.power || !capCircuit(s.sockets,s.leads)) return s
-  if (action.type === 'reset') return { ...s, reset: true, output: 0, targetOutput: null, overload: false, discharged: false }
+  if (action.type === 'reset') return { ...s, reset: true, output: 0, reading: 0, targetOutput: null, overload: false, discharged: false }
   if (action.type === 'release') return { ...s, reset: false }
   if (action.type === 'charge') return { ...s, position: 'A', charge: 0, targetOutput: null, discharged: false, run: s.run + 1 }
   if (action.type === 'discharge' && s.position === 'A') {
@@ -126,14 +127,23 @@ export function capAction(v: CapVariant, state: CapState, action: CapAction): Ca
 export function stepCap(v: CapVariant, s: CapState, dt: number): CapState {
   if (!s.power || !capCircuit(s.sockets,s.leads) || !Number.isFinite(dt) || dt <= 0) return s
   if (s.position === 'B') {
-    if (s.reset || s.targetOutput === null) return s
-    const output = s.targetOutput + (s.output - s.targetOutput) * Math.exp(-dt / .07)
+    if (s.reset) return s
+    // Ease the first 10% of the return sweep so the peak remains readable briefly.
+    // It still falls immediately; the stored PRO peak is unchanged.
+    if (s.targetOutput === null) {
+      const slowRange = .9 * s.output
+      const slowTime = slowRange > 0 && s.reading > slowRange ? 2 * Math.log(s.reading / slowRange) : 0
+      const slowDt = Math.min(dt, slowTime)
+      const reading = s.reading * Math.exp(-slowDt / 2 - (dt - slowDt) / .65)
+      return { ...s, reading: reading < .0001 ? 0 : reading }
+    }
+    const output = s.targetOutput + (s.output - s.targetOutput) * Math.exp(-dt / .1)
     const settled = Math.abs(s.targetOutput - output) < .0005
-    return { ...s, output: settled ? s.targetOutput : output, targetOutput: settled ? null : s.targetOutput, discharged: settled && s.input > .05 }
+    return { ...s, output: settled ? s.targetOutput : output, reading: output, targetOutput: settled ? null : s.targetOutput, discharged: settled && s.input > .05 }
   }
   const target = capValue(v, s.mode) * s.voltage
   const charge = target + (s.charge - target) * Math.exp(-dt / .22)
-  return { ...s, charge: Math.abs(target - charge) < .00001 ? target : charge }
+  return { ...s, charge: Math.abs(target - charge) < .00001 ? target : charge, reading: s.reset || s.reading < .0001 ? 0 : s.reading * Math.exp(-dt / .65) }
 }
 export type CapRow = { u: string; integral: string; result: string }
 export type CapNotebook = { version: 1 | 2; rows: Record<CapMode, CapRow[]>; conclusion: string; questions: string[] }

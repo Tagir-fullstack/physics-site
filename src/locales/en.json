@@ -144,6 +144,9 @@
     }
   },
   "footer": {
+    "award": "Award",
+    "awardDegree": "III Degree Diploma",
+    "awardIssuer": "Ministry of Science and Higher Education of Kazakhstan",
     "about": "Educational platform for studying nuclear physics",
     "contacts": "Contacts",
     "organization": "Organization",

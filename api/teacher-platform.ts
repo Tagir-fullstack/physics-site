@@ -1,3 +1,4 @@
+import { handleTeacherStudents } from './_lib/teacherStudents.js'
 import { sameRequestOrigin, readLimitedJson, RequestBodyError } from './_lib/requestSecurity.js'
 import { educationOwner } from './_lib/educationOwner.js'
 import { randomBytes } from 'node:crypto'
@@ -22,6 +23,7 @@ async function createInviteCode() {
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
+  if (req.query.view === 'students') return handleTeacherStudents(req,res)
   if (req.method !== 'GET' && !sameRequestOrigin(req)) return res.status(403).json({ error: 'Запрос с другого сайта запрещён.' })
   if (!hasDatabaseConfig) return res.status(503).json({ error: 'База данных не подключена.' })
   const session = await getClerkUser(req)

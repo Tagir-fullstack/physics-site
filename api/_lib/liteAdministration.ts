@@ -16,6 +16,8 @@ const defaults={
     return {userId:user.id,name:user.fullName||user.emailAddresses.find(e=>e.id===user.primaryEmailAddressId)?.emailAddress||user.id,liteUntil:inspect?activeLiteUntil(user.privateMetadata.capacitanceLiteUntil):until}
   },
 }
+export const updateLiteAccount = defaults.update
+
 export function createLiteAdministration(deps:{account:(r:VercelRequest)=>Promise<ClerkUser|null>;update:typeof defaults.update}=defaults){
  return async(req:VercelRequest,res:VercelResponse)=>{
   res.setHeader('Cache-Control','private, no-store')

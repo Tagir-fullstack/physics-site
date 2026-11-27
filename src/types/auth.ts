@@ -60,8 +60,11 @@ export interface AuthState {
 }
 
 export interface AuthContextType extends AuthState {
+  canMonitor: boolean;
   canPreviewBasic: boolean;
   isBasicPreview: boolean;
+  isLitePreview: boolean;
+  setLitePreview: (enabled: boolean) => void;
   setBasicPreview: (enabled: boolean) => void;
   signOut: () => Promise<void>;
   hasFeature: (feature: PremiumFeature) => boolean;

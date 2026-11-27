@@ -19,7 +19,7 @@ export default function AuthButton({
   onKeepOpen,
 }: AuthButtonProps) {
   const { isLoaded, user } = useUser();
-  const { isBasicPreview, isPremium, isLite } = useAuth();
+  const { isBasicPreview, isLitePreview, isPremium, isLite } = useAuth();
 
   if (!isLoaded) {
     return <div className="auth-btn-skeleton" />;
@@ -31,7 +31,7 @@ export default function AuthButton({
         <div className="auth-user-wrapper" onMouseLeave={onCloseWithDelay}>
           <button
             className="auth-user-btn"
-            aria-label={isBasicPreview ? 'Меню аккаунта · просмотр без PRO' : 'Меню аккаунта'}
+            aria-label={isBasicPreview ? 'Меню аккаунта · предпросмотр Basic' : isLitePreview ? 'Меню аккаунта · предпросмотр Lite' : 'Меню аккаунта'}
             aria-expanded={isOpen}
             onClick={() => (isOpen ? onClose?.() : onOpen?.())}
             onMouseEnter={onOpen}
@@ -46,7 +46,7 @@ export default function AuthButton({
               </div>
             )}
           </button>
-          <span className={`auth-tier-indicator auth-tier-indicator--${isPremium ? 'pro' : isLite ? 'lite' : 'basic'}`} aria-label={isBasicPreview ? 'Basic · просмотр без PRO' : isPremium ? 'Подписка Pro' : isLite ? 'Подписка Lite' : 'Базовый доступ'}>{isPremium ? 'Pro' : isLite ? 'Lite' : 'Basic'}</span>
+          <span className={`auth-tier-indicator auth-tier-indicator--${isPremium ? 'pro' : isLite ? 'lite' : 'basic'}`} aria-label={isBasicPreview ? 'Basic · предпросмотр' : isLitePreview ? 'Lite · предпросмотр' : isPremium ? 'Подписка Pro' : isLite ? 'Подписка Lite' : 'Базовый доступ'}>{isPremium ? 'Pro' : isLite ? 'Lite' : 'Basic'}</span>
           <UserMenu
             isOpen={isOpen}
             onClose={() => onClose?.()}

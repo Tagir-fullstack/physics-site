@@ -8,6 +8,7 @@ import {databaseSql as sql} from './db.js'
 import {labOverride,labVariantBaseline,replaceLabVariant} from './labVariantOverrides.js'
 import {referenceDrawing} from './electrostaticsReference.js'
 import type {ElectroVariant} from '../../src/lib/electrostatics.js'
+import {labMonitorGroup,compareMonitorText} from '../../src/lib/labMonitor.js'
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 export async function labVariantAdministration(req:VercelRequest,res:VercelResponse,account:ClerkUser|null){
   res.setHeader('Cache-Control','private, no-store');res.setHeader('Vary','Authorization, Cookie')
@@ -20,9 +21,19 @@ export async function labVariantAdministration(req:VercelRequest,res:VercelRespo
   }
   if(!isAdmin(account))return res.status(403).json({error:'Менять назначенные варианты может только администратор.'})
   if(req.method==='GET'&&req.query.view==='students'){
+    const started=performance.now()
     const q=typeof req.query.q==='string'?req.query.q.trim().slice(0,120):''
-    const rows=await sql`select id,last_name as "lastName",first_name as "firstName",student_group as "group",variant_number as "variantNumber" from student_profiles where merged_into is null and (${!q} or strpos(lower(last_name||' '||first_name||' '||student_group||' '||variant_number::text),lower(${q}))>0) order by lower(last_name),lower(first_name),id limit 50`
-    return res.status(200).json({students:rows})
+    const group=typeof req.query.group==='string'?labMonitorGroup(req.query.group.slice(0,60)):'',variant=typeof req.query.variant==='string'?req.query.variant.trim():'',sort=req.query.sort??'name',page=Number(req.query.page??0)
+    if(!['name','number','group'].includes(String(sort))||!Number.isSafeInteger(page)||page<0||page>10000||variant&&(!/^\d+$/.test(variant)||!Number.isSafeInteger(Number(variant))||Number(variant)>1_000_000))return res.status(400).json({error:'Проверьте порядок и номер варианта.'})
+    const rows=await sql`select id,last_name as "lastName",first_name as "firstName",student_group as "group",variant_number as "variantNumber",count(*) over() as total
+      from student_profiles where merged_into is null
+      and (${!q} or strpos(lower(last_name||' '||first_name||' '||student_group||' '||variant_number::text),lower(${q}))>0 or replace(upper(student_group),'В','B')=${labMonitorGroup(q).toUpperCase()})
+      and (${!group} or replace(upper(student_group),'В','B')=${group.toUpperCase()})
+      and (${!variant} or variant_number=${Number(variant)})
+      order by case when ${sort==='number'} then variant_number end,case when ${sort==='group'} then replace(upper(student_group),'В','B') end,lower(last_name),lower(first_name),id limit 51 offset ${page*50}`
+    const groups=await sql`select distinct student_group from student_profiles where merged_into is null order by student_group`
+    metric('lab_variant_list_ms',performance.now()-started,{sort:String(sort)})
+    return res.status(200).json({students:rows.slice(0,50).map(({total,...student})=>{void total;return student}),total:Number(rows[0]?.total??0),hasMore:rows.length>50,groups:[...new Set(groups.map(g=>labMonitorGroup(String(g.student_group))))].sort(compareMonitorText)})
   }
   const body=req.method==='POST'?await bodyOf(req):{}
   if(req.method==='POST'&&(!sameOrigin(req)||!req.headers.authorization?.startsWith('Bearer ')))return res.status(403).json({error:'Нужна подтверждённая сессия этого сайта.'})

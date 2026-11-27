@@ -1,4 +1,6 @@
 import { Fragment, createContext, useCallback, useContext, useMemo, useEffect, useState, type ReactNode } from 'react';
+import { AccessPreviewContext } from '../lib/accessPreview';
+import { useLocation } from 'react-router-dom';
 import { useUser, useClerk, useAuth as useClerkAuth } from '@clerk/clerk-react';
 import type {
   AuthContextType,
@@ -35,15 +37,19 @@ function toProfile(user: ReturnType<typeof useUser>['user']): Profile | null {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const { pathname: navigationKey } = useLocation();
   const { isLoaded, user } = useUser();
   const { signOut: clerkSignOut, session } = useClerk();
   const { getToken } = useClerkAuth();
-  const [access, setAccess] = useState<{ userId: string; premium: boolean; liteUntil: string | null } | null>(null);
+  const [access, setAccess] = useState<{ userId: string; premium: boolean; navigationKey: string; role: string; liteUntil: string | null } | null>(null);
   const userId = user?.id;
   const [checkedAt,setCheckedAt]=useState(()=>Date.now());
   const [previewUsers, setPreviewUsers] = useState<string[]>(() => {
     try { const value: unknown = JSON.parse(sessionStorage.getItem('physez-basic-preview') || '[]'); return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []; }
     catch { return []; }
+  });
+  const [litePreviewUsers,setLitePreviewUsers]=useState<string[]>(()=>{
+    try { const value:unknown=JSON.parse(sessionStorage.getItem('physez-lite-preview')||'[]');return Array.isArray(value)?value.filter((id):id is string=>typeof id==='string'):[] } catch {return []}
   });
   useEffect(() => {
     if (!userId) return;
@@ -58,8 +64,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const response = await fetch('/api/account', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
         if (!response.ok) throw Error('Access unavailable');
         const result = await response.json();
-        if (live && current === request) setAccess({ userId, premium: result.userId === userId && result.isPremium === true, liteUntil: result.userId===userId&&typeof result.liteUntil==='string'?result.liteUntil:null });
-      } catch { if (live && current === request) setAccess({ userId, premium: false, liteUntil:null }); }
+        if (live && current === request) setAccess({ userId, navigationKey, role: result.userId === userId ? result.role : 'user', premium: result.userId === userId && result.isPremium === true, liteUntil: result.userId===userId&&typeof result.liteUntil==='string'?result.liteUntil:null });
+      } catch { if (live && current === request) setAccess({ userId, navigationKey, role: 'user', premium: false, liteUntil:null }); }
     };
     void refresh();
     const listener = () => { void refresh(); };
@@ -67,13 +73,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener('billing-access-changed', listener);
     window.addEventListener('focus', listener);
     return () => { live = false; clearInterval(interval); window.removeEventListener('billing-access-changed', listener); window.removeEventListener('focus', listener); };
-  }, [userId, getToken]);
-  const premium = access?.userId === userId && access?.premium === true;
+  }, [userId, getToken, navigationKey]);
+  const currentAccess = access?.userId === userId && access?.navigationKey === navigationKey;
+  const premium = currentAccess && access?.premium === true;
 
-  const isBasicPreview = Boolean(premium && userId && previewUsers.includes(userId));
-  const effectivePremium = premium && !isBasicPreview;
+  const isBasicPreview = Boolean(access?.userId === userId && access?.premium && userId && previewUsers.includes(userId));
+  const isLitePreview=Boolean(access?.userId === userId && access?.premium && userId && !isBasicPreview && litePreviewUsers.includes(userId));
+  const effectivePremium = premium && !isBasicPreview && !isLitePreview;
   const setBasicPreview = useCallback((enabled: boolean) => {
     if (!userId || !premium) return;
+    if(enabled)setLitePreviewUsers(previous=>{const next=previous.filter(id=>id!==userId);try{sessionStorage.setItem('physez-lite-preview',JSON.stringify(next))}catch{/* In-memory preview. */}return next});
     setPreviewUsers(previous => {
       const next = previous.filter(id => id !== userId);
       if (enabled) next.push(userId);
@@ -81,6 +90,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return next;
     });
   }, [userId, premium]);
+
+  const setLitePreview=useCallback((enabled:boolean)=>{
+    if(!userId||!premium)return;
+    setBasicPreview(false);
+    setLitePreviewUsers(previous=>{const next=previous.filter(id=>id!==userId);if(enabled)next.push(userId);try{sessionStorage.setItem('physez-lite-preview',JSON.stringify(next))}catch{/* In-memory preview. */}return next});
+  },[userId,premium,setBasicPreview]);
 
   const value = useMemo<AuthContextType>(() => {
     const authUser: AuthUser | null = user
@@ -96,13 +111,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: authUser,
       profile: toProfile(user),
       subscription: null,
-      isLoading: !isLoaded,
+      isLoading: !isLoaded || Boolean(userId && !currentAccess),
+      canMonitor: effectivePremium && (access?.role === 'owner' || access?.role === 'admin'),
       isPremium: effectivePremium,
-      isLite: !isBasicPreview && (effectivePremium || Boolean(access&&access.userId===userId&&access.liteUntil&&Date.parse(access.liteUntil)>checkedAt)),
+      isLite: !isBasicPreview && (premium || Boolean(currentAccess&&access?.liteUntil&&Date.parse(access.liteUntil)>checkedAt)),
       liteUntil: access?.userId===userId?access?.liteUntil??null:null,
       canPreviewBasic: premium,
       isBasicPreview,
+      isLitePreview,
       setBasicPreview,
+      setLitePreview,
       signOut: async () => {
         if (session) await clerkSignOut({ sessionId: session.id });
       },
@@ -118,9 +136,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await user.reload();
       },
     };
-  }, [isLoaded, user, userId, access, checkedAt, clerkSignOut, session, premium, effectivePremium, isBasicPreview, setBasicPreview]);
+  }, [currentAccess, isLoaded, user, userId, access, checkedAt, clerkSignOut, session, premium, effectivePremium, isBasicPreview, isLitePreview, setBasicPreview, setLitePreview]);
 
-  return <AuthContext.Provider value={value}><Fragment key={userId ?? 'guest'}>{children}</Fragment></AuthContext.Provider>;
+  return <AuthContext.Provider value={value}><AccessPreviewContext.Provider value={isBasicPreview ? 'basic' : isLitePreview ? 'lite' : null}><Fragment key={userId ?? 'guest'}>{children}</Fragment></AccessPreviewContext.Provider></AuthContext.Provider>;
 }
 
 // Context hooks intentionally live beside their provider.

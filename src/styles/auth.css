@@ -1072,13 +1072,26 @@
 .user-menu-item:disabled { cursor: default; opacity: .65; }
 .user-session-error { margin: .4rem 1rem; font-size: .8rem; color: #ec8c80; }
 .auth-tier-indicator { position:absolute; right:4px; bottom:-7px; pointer-events:none; padding:1px 5px; border:1px solid; border-radius:6px; background:#171717; font:700 10px/1.2 'Radiant',Arial,sans-serif; }
-.auth-tier-indicator--basic { color:#efad53; border-color:#db8d2f; }
+.auth-tier-indicator--basic { color:#efcc68; border-color:#b08c35; }
 .auth-tier-indicator--pro { color:#85b7f1; border-color:#4d92e5; }
 .a11y-light-theme .auth-tier-indicator { background:#fff; }
-.a11y-light-theme .auth-tier-indicator--basic { color:#99510a; border-color:#ce7b1e; }
+.a11y-light-theme .auth-tier-indicator--basic { color:#85620a; border-color:#d4b349; }
 .a11y-light-theme .auth-tier-indicator--pro { color:#1e65b5; border-color:#397fc9; }
 .a11y-light-theme .user-preview-label { color: #87520e; }
 .user-menu-item:focus-visible { outline: 2px solid #6a9dd4; outline-offset: -3px; }
 
-.auth-tier-indicator--lite { color:#85b7f1; border-color:#4d92e5; }
-.a11y-light-theme .auth-tier-indicator--lite { color:#1e65b5; border-color:#397fc9; }
+.auth-tier-indicator--lite { color:#88d5a2; border-color:#4f9a68; }
+.a11y-light-theme .auth-tier-indicator--lite { color:#246a3b; border-color:#70ad84; }
+.user-menu-preview { padding:.65rem 1rem; }
+.user-menu-preview > span { display:block; margin-bottom:.4rem; font-size:.8rem; color:var(--text-secondary,#999); }
+.user-menu-preview > div { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.35rem; }
+.user-menu-preview [data-tier=basic] { --tier-color:#efcc68; --tier-border:#a38a4c; --tier-tint:rgb(224 182 63 / 10%); }
+.user-menu-preview [data-tier=lite] { --tier-color:#88d5a2; --tier-border:#4f9a68; --tier-tint:rgb(66 160 102 / 10%); }
+.user-menu-preview [data-tier=pro] { --tier-color:#8fc2fc; --tier-border:#4a90e2; --tier-tint:rgb(74 144 226 / 10%); }
+.user-menu-preview button { min-height:44px; padding:.35rem; border:1px solid var(--tier-border); border-radius:8px; background:var(--tier-tint); color:var(--tier-color); font:inherit; font-size:.9rem; cursor:pointer; }
+.user-menu-preview button[aria-pressed=true] { border-color:var(--tier-color); box-shadow:inset 0 0 0 1px var(--tier-color); font-weight:700; }
+.user-menu-preview button:focus-visible { outline:2px solid var(--tier-color); outline-offset:2px; }
+.a11y-light-theme .user-menu-preview [data-tier=basic] { --tier-color:#805d08; --tier-border:#d4b349; }
+.a11y-light-theme .user-menu-preview [data-tier=lite] { --tier-color:#246a3b; --tier-border:#70ad84; }
+.a11y-light-theme .user-menu-preview [data-tier=pro] { --tier-color:#2169b5; --tier-border:#85add9; }
+.a11y-light-theme .user-menu-preview > span { color:#666; }

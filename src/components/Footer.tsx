@@ -11,7 +11,7 @@ export default function Footer() {
   const location = useLocation();
 
   // Тест, презентация и отдельная страница тарифов используют свой макет.
-  if (isQuizActive || ['/thesis', '/premium', '/konkurs'].includes(location.pathname.replace(/\/$/, ''))) {
+  if (isQuizActive || ['/thesis', '/premium', '/konkurs', '/admin/lab-variants'].includes(location.pathname.replace(/\/$/, ''))) {
     return null;
   }
 
@@ -83,7 +83,7 @@ export default function Footer() {
               marginBottom: '0.5rem',
               color: '#bbb'
             }}>
-              Награда
+              {t('footer.award')}
             </h3>
             <p style={{
               fontSize: '0.9rem',
@@ -91,7 +91,7 @@ export default function Footer() {
               color: '#c05348',
               textShadow: '0 0 8px rgba(192, 83, 72, 0.2)'
             }}>
-              Диплом III степени
+              {t('footer.awardDegree')}
             </p>
             <p style={{
               fontSize: '0.82rem',
@@ -99,8 +99,9 @@ export default function Footer() {
               color: '#888',
               marginTop: '0.25rem'
             }}>
-              Министерство Просвещения РК
+              {t('footer.awardIssuer')}
             </p>
+
           </div>
         </div>
 

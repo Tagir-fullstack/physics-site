@@ -260,7 +260,7 @@ function Experiment({ variant, student, canMonitor, canUsePro, custom = false, m
 }
 
 export default function ClementDesormes() {
-  const { user, isBasicPreview } = useAuth()
+  const { user, isPremium } = useAuth()
   const { profile, loading, error: profileError, refresh, setProfile, authFetch } = useStudentProfile()
   const [assignment, setAssignment] = useState<{ profile: StudentProfile; variant: ClementVariant; canMonitor: boolean; canUsePro: boolean } | null>(null)
   const [error, setError] = useState('')
@@ -275,13 +275,13 @@ export default function ClementDesormes() {
     return () => { live = false }
   }, [id, retry, authFetch])
   if (loading) return <main className="student-page"><section className="student-panel"><p role="status">Загружаем профиль…</p></section></main>
-  const canUsePro = Boolean(assignment?.canUsePro && !isBasicPreview)
+  const canUsePro = Boolean(assignment?.canUsePro && isPremium)
   if (profile && assignment?.profile.id === profile.id) {
     const custom = canUsePro && user && manual?.userId === user.id && manual.studentId === profile.id ? manual.variant : null
     const current = custom || assignment.variant
     const notebookKey = custom ? `physez-clement-v1:${profile.id}:manual:${user!.id}:${clementVariantKey(custom)}` : undefined
     const controls = canUsePro && user ? <ClementManualControls variant={current} custom={!!custom} onApply={variant => { setManual({ userId: user.id, studentId: profile.id, variant }); setRevision(n => n + 1) }} onReset={() => {setManual(null);setRevision(n => n + 1)}}/> : null
-    return <Experiment key={`${profile.id}:${user?.id}:${notebookKey || 'assigned'}:${revision}`} variant={current} student={profile} canMonitor={assignment.canMonitor} canUsePro={canUsePro} custom={!!custom} manualNotebookKey={notebookKey} advancedControls={controls}/>
+    return <Experiment key={`${profile.id}:${user?.id}:${notebookKey || 'assigned'}:${revision}`} variant={current} student={profile} canMonitor={canUsePro && assignment.canMonitor} canUsePro={canUsePro} custom={!!custom} manualNotebookKey={notebookKey} advancedControls={controls}/>
   }
   return <main className="student-page"><section className="student-panel"><span className="cd-eyebrow">ЛАБОРАТОРНАЯ РАБОТА №5</span><h1>Метод Клемана—Дезорма</h1><p>Управляйте компрессором и кранами, снимите показания манометра в пяти опытах и определите показатель адиабаты воздуха по графику.</p><p>Используется ваш постоянный номер варианта. Если профиль уже создан, восстановите его вместо повторной регистрации.</p><Link to={user ? '/account' : '/student/profile?from=clement-desormes'}>Мой профиль и восстановление →</Link>{(error || profileError) && <p role="alert" className="student-error">{error || profileError}</p>}{profileError ? <button type="button" onClick={() => void refresh()}>Повторить загрузку профиля</button> : profile ? <><p role="status">{error ? 'Условия не загружены.' : 'Загружаем индивидуальную установку…'}</p>{error && <button type="button" onClick={() => setRetry(n => n + 1)}>Повторить загрузку условий</button>}</> : <StudentIdentityForm start onComplete={setProfile}/>}</section></main>
 }

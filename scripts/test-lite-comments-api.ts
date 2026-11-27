@@ -26,6 +26,10 @@ assert.equal((await call(undefined,{view:'detail',id:randomUUID()})).status,403)
 assert.equal((await call(undefined,{view:'list'})).status,403)
 const read=await call(undefined,{view:'comments'});assert.equal(read.status,200);assert.equal((read.payload.comments as {authorId:null}[])[0].authorId,null)
 assert.equal((await call(comment('Нормальный вопрос'))).status,200)
+for(const invalid of ['Опыт 123','Спасибо спасибо','Hello','Жақсы 😀']){
+ const before=posts;assert.equal((await call(comment(invalid))).status,400);assert.equal(posts,before,'Invalid format never reaches warning storage');assert.equal(warnings,0)
+}
+assert.equal((await call(comment('Әдемі тәжірибе, рақмет!'))).status,200)
 for(let i=1;i<=3;i++){
  const r=await call(comment('сука'))
  assert.equal(r.status,i===3?403:422);assert.equal(r.payload.warnings,i);assert.equal(r.payload.blocked,i===3)

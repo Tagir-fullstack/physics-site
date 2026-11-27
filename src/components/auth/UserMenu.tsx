@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useUser, useClerk, useSessionList } from '@clerk/clerk-react';
 import { useAuth } from '../../context/AuthContext';
-import { isEmailAdmin } from '../../lib/apiClient';
 
 interface UserMenuProps {
   isOpen: boolean;
@@ -16,7 +15,7 @@ export default function UserMenu({ isOpen, onClose, onMouseEnter, onMouseLeave }
   const { user } = useUser();
   const { signOut, session, openSignIn } = useClerk();
   const { sessions, setActive, isLoaded: sessionsLoaded } = useSessionList();
-  const { canPreviewBasic, isBasicPreview, setBasicPreview } = useAuth();
+  const { canMonitor, canPreviewBasic, isBasicPreview, isLitePreview, setBasicPreview, setLitePreview } = useAuth();
   const navigate = useNavigate();
   const [showConfirm, setShowConfirm] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -50,7 +49,6 @@ export default function UserMenu({ isOpen, onClose, onMouseEnter, onMouseLeave }
   };
 
   if (!user) return null;
-  const canMonitor = user.publicMetadata.role === 'owner' || user.publicMetadata.role === 'admin' || isEmailAdmin(user.primaryEmailAddress?.emailAddress);
 
   const handleSignOut = () => {
     setShowConfirm(true);
@@ -77,7 +75,7 @@ export default function UserMenu({ isOpen, onClose, onMouseEnter, onMouseLeave }
         <div className="user-menu-header">
           <span className="user-name">{user.fullName || 'Пользователь'}</span>
           <span className="user-email">{user.primaryEmailAddress?.emailAddress}</span>
-          {isBasicPreview && <span className="user-preview-label">Просмотр без PRO</span>}
+          {(isBasicPreview||isLitePreview) && <span className="user-preview-label">Предпросмотр {isLitePreview?'Lite':'Basic'}</span>}
         </div>
         <div className="user-menu-divider" />
         <button className="user-menu-item" onClick={handleAccountClick}>
@@ -86,9 +84,7 @@ export default function UserMenu({ isOpen, onClose, onMouseEnter, onMouseLeave }
         {canMonitor && <button className="user-menu-item" onClick={() => { onClose(); navigate('/admin/lab-monitor'); }}>
           Мониторинг
         </button>}
-        {canPreviewBasic && <button className="user-menu-item" aria-pressed={isBasicPreview} onClick={() => setBasicPreview(!isBasicPreview)}>
-          {isBasicPreview ? 'Вернуть PRO' : 'Посмотреть без PRO'}
-        </button>}
+        {canPreviewBasic && <div className="user-menu-preview"><span>Режим просмотра</span><div role="group" aria-label="Режим просмотра"><button data-tier="basic" aria-pressed={isBasicPreview} onClick={()=>setBasicPreview(true)}>Basic</button><button data-tier="lite" aria-pressed={isLitePreview} onClick={()=>setLitePreview(true)}>Lite</button><button data-tier="pro" aria-pressed={!isBasicPreview&&!isLitePreview} onClick={()=>{setBasicPreview(false);setLitePreview(false)}}>PRO</button></div></div>}
         <details className="user-menu-accounts">
           <summary className="user-menu-item">Сменить аккаунт</summary>
           {sessionsLoaded && sessions?.filter(s => s.status === 'active').map(s => <button key={s.id} className="user-menu-item user-session-item" disabled={switching || s.id === session?.id} onClick={() => void switchAccount(s.id)}>

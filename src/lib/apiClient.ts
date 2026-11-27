@@ -1,5 +1,6 @@
 import { useAuth } from '@clerk/clerk-react'
-import { useCallback } from 'react'
+import { AccessPreviewContext } from './accessPreview'
+import { useCallback, useContext } from 'react'
 
 const adminEmails = (import.meta.env.VITE_ADMIN_EMAILS || '')
   .split(',')
@@ -13,11 +14,13 @@ export function isEmailAdmin(email: string | null | undefined): boolean {
 
 export function useApiClient() {
   const { getToken } = useAuth()
+  const previewMode = useContext(AccessPreviewContext)
 
   const authFetch = useCallback(
     async (input: string, init: RequestInit = {}): Promise<Response> => {
       const request = async (token: string | null) => {
         const headers = new Headers(init.headers || {})
+        if (previewMode) headers.set('X-Physez-Preview', previewMode)
         if (token) headers.set('Authorization', `Bearer ${token}`)
         return fetch(input, { ...init, credentials: 'include', headers })
       }
@@ -29,7 +32,7 @@ export function useApiClient() {
       const freshToken = await getToken({ skipCache: true })
       return freshToken ? request(freshToken) : response
     },
-    [getToken]
+    [getToken, previewMode]
   )
 
   return { authFetch }

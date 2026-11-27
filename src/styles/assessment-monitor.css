@@ -407,6 +407,15 @@
 .monitor-directory-section > h2 { font-family:'CCUltimatum',Arial,sans-serif; font-size:1.25rem; margin:0 0 .65rem; }
 .monitor-directory-section--assessments { --monitor-accent:var(--assessment-accent); --monitor-tint:var(--assessment-tint); }
 .monitor-directory .monitor-directory-section .monitor-test-card { padding:.85rem 1rem; }
+.monitor-directory .monitor-directory-grid > .monitor-test-card { border-color:#36587e; }
+.monitor-directory .monitor-directory-grid > .monitor-test-card--assessment { border-color:#776332; }
+.a11y-light-theme .monitor-directory .monitor-directory-grid > .monitor-test-card { border-color:#aac9e9; }
+.a11y-light-theme .monitor-directory .monitor-directory-grid > .monitor-test-card--assessment { border-color:#e2c777; }
+.monitor-directory .monitor-actions { display:flex;flex-wrap:wrap;align-items:center;gap:8px; }
+.monitor-directory .monitor-variant-edit { background:#204c38;border-color:#45835f;color:#c0f0d1 !important; }
+.monitor-directory .monitor-variant-edit:hover { background:#2a6248;border-color:#66a781; }
+.a11y-light-theme .monitor-directory .monitor-variant-edit { background:#e7f5ec;border-color:#9ac8ab;color:#246342 !important; }
+.a11y-light-theme .monitor-directory .monitor-variant-edit:hover { background:#d5ecdf;border-color:#71a487; }
 .monitor-directory .monitor-directory-grid p { min-height:0; margin-bottom:.75rem; }
 
 .student-merge-dialog { position:fixed; inset:0; margin:auto; height:fit-content; width:min(820px,calc(100vw - 32px)); box-sizing:border-box; max-height:calc(100dvh - 32px); overflow:auto; padding:1rem; border:1px solid #555; border-radius:10px; background:#171717; color:#eee; font:inherit; }

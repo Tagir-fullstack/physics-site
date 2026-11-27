@@ -1,9 +1,42 @@
-.lab-variant-picker,.lab-variant-fields { display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px; }
+.lab-variant-fields { display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px; }
+.lab-variant-editor .monitor-container { width:100%;max-width:1200px; }
+.lab-variant-editor { box-sizing:border-box;min-height:calc(100dvh - 72px); }
+.lab-variant-editor .monitor-panel { margin-bottom:16px; }
+.lab-variant-picker { display:grid;gap:12px; }
+.lab-variant-selection { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:14px; }
+.lab-variant-picker .lab-monitor-toolbar { margin:0;padding:0 0 12px;border-bottom:1px solid var(--border-color,#383838); }
+.lab-variant-picker .monitor-table-tools { flex-wrap:wrap; }
+.lab-variant-picker > .monitor-export { justify-self:start; }
 .lab-variant-picker label,.lab-variant-fields label,.lab-variant-save label { display:grid;gap:6px;min-width:0; }
 .lab-variant-picker :is(input,select),.lab-variant-fields :is(input,select),.lab-variant-save input { width:100%;box-sizing:border-box;min-height:42px;padding:8px 12px;border:1px solid var(--border-color,#777);border-radius:8px;background:var(--bg-secondary,#191919);color:inherit;font:inherit; }
 .lab-variant-fields { margin-bottom:16px; }
-.lab-variant-electrodes { display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin:16px 0; }
+.lab-variant-electrodes { display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:12px;margin:16px 0;align-items:start; }
+.lab-variant-electrodes > .monitor-export { grid-column:1/-1;justify-self:start;align-self:start; }
 .lab-variant-electrodes fieldset { min-width:0;border:1px solid var(--border-color,#777);border-radius:10px;padding:14px; }
 .lab-variant-electrodes .lab-variant-fields { grid-template-columns:1fr 1fr; }
 .lab-variant-save { display:grid;gap:14px;max-width:800px; }
 .a11y-light-theme :is(.lab-variant-picker,.lab-variant-fields,.lab-variant-save) :is(input,select) { background:#fff;color:#222; }
+.lab-variant-editor .monitor-export { transition:background-color .15s,border-color .15s; }
+.lab-variant-editor .lab-variant-button--primary,
+.a11y-light-theme .lab-variant-editor .lab-variant-button--primary { background:#2169b5;border-color:#2169b5;color:#fff !important; }
+.lab-variant-editor .lab-variant-button--primary:hover:not(:disabled) { background:#174f96;border-color:#174f96; }
+.lab-variant-editor .lab-variant-button--accent { background:#172b43;border-color:#376ca3;color:#8fc5ff !important; }
+.a11y-light-theme .lab-variant-editor .lab-variant-button--accent { background:#eaf3fd;border-color:#9bc0e8;color:#195a9f !important; }
+.lab-variant-editor .lab-variant-button--accent:hover:not(:disabled) { background:#254364; }
+.a11y-light-theme .lab-variant-editor .lab-variant-button--accent:hover:not(:disabled) { background:#d9e9fa; }
+.lab-variant-editor .lab-variant-button--danger { background:#321d24;border-color:#74414c;color:#ffb2bd !important; }
+.a11y-light-theme .lab-variant-editor .lab-variant-button--danger { background:#fff2f3;border-color:#e5a9b2;color:#a12d42 !important; }
+.lab-variant-editor .lab-variant-button--danger:hover:not(:disabled) { background:#4d2833; }
+.a11y-light-theme .lab-variant-editor .lab-variant-button--danger:hover:not(:disabled) { background:#fbe0e5; }
+.lab-variant-editor .monitor-export:disabled { opacity:.45; }
+.lab-variant-empty { margin:0; }
+@media(max-width:720px) {
+  .lab-variant-selection { grid-template-columns:1fr; }
+  .lab-variant-picker .lab-monitor-toolbar { display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch; }
+  .lab-variant-picker .monitor-search { width:100%;max-width:none;flex:initial; }
+  .lab-variant-picker .monitor-table-tools { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;width:100%;margin:0;flex:initial; }
+  .lab-variant-picker .monitor-table-tools label { min-width:0; }
+  .lab-variant-picker .monitor-table-tools > span { align-self:end; }
+  .lab-variant-editor .monitor-export { min-height:44px; }
+}
+@media(prefers-reduced-motion:reduce) { .lab-variant-editor .monitor-export { transition:none; } }

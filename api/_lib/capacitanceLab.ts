@@ -1,3 +1,4 @@
+import { labCommentInputError } from '../../src/lib/labCommentInput.js'
 import {assignedLabVariant} from './labVariantOverrides.js'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { metric } from '@vercel/functions'
@@ -75,6 +76,8 @@ export function createCapacitanceHandler(deps: Omit<typeof defaults,'comments'|'
           const profile=await deps.profile(req,account)
           if(!profile)return res.status(401).json({error:'Откройте свой профиль студента.'})
           const content=body.content.trim()
+          const formatError=labCommentInputError(content)
+          if(formatError){metric('lab_comment_outcome',1,{outcome:'invalid_format'});return res.status(400).json({error:formatError})}
           const rejected=forbiddenLabComment(content,(process.env.LAB_COMMENT_BANNED_WORDS||'').split(',').map(s=>s.trim()).filter(Boolean))
           const commentStarted=Date.now()
           const result=await comments.post(account.userId,`${profile.lastName} ${profile.firstName}`.trim().slice(0,255),body.id,content,rejected)

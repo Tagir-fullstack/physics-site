@@ -1,40 +1,40 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { useAccessibility } from '../context/AccessibilityContext';
-import { isEmailAdmin } from '../lib/apiClient';
+import { useApiClient } from '../lib/apiClient';
+import LabLoading from '../components/LabLoading';
 import CurrentWeekWidget from '../components/teacher/CurrentWeekWidget';
 import '../styles/page-layout.css';
 
-const teacherRoles = new Set([
-  'teacher',
-  'lecturer',
-  'assistant',
-  'professor',
-  'associate_professor',
-  'lab_assistant',
-]);
-
 export default function Teacher() {
-  const { user, profile, isLoading } = useAuth();
+  const { user, canMonitor, isLoading } = useAuth();
+  const { authFetch } = useApiClient();
+  const [eligibility,setEligibility] = useState<{userId:string;allowed:boolean;error?:string}|null>(null);
   const { enabled: a11yEnabled, lightTheme } = useAccessibility();
   const isLight = a11yEnabled && lightTheme;
   const navigate = useNavigate();
-  const isAdmin = isEmailAdmin(user?.email);
+  const isAdmin = canMonitor;
 
   useEffect(() => {
     if (isLoading) return;
-    if (!user) {
-      navigate('/');
-      return;
-    }
-    if (!isAdmin && profile && !teacherRoles.has(profile.role)) {
-      navigate('/account');
-    }
-  }, [user, profile, isLoading, isAdmin, navigate]);
+    if (!user) { navigate('/account'); return; }
+    const controller = new AbortController();
+    void authFetch('/api/account?education=profile',{signal:controller.signal}).then(async response=>{
+      const data=await response.json();
+      if(!response.ok)throw Error(data.error||'Не удалось проверить профиль преподавателя.');
+      if(controller.signal.aborted)return;
+      const allowed=isAdmin||data.profile?.role==='teacher';
+      setEligibility({userId:user.id,allowed});
+      if(!allowed)navigate('/account');
+    }).catch(e=>{if(!controller.signal.aborted)setEligibility({userId:user.id,allowed:false,error:e instanceof Error?e.message:'Не удалось проверить профиль преподавателя.'})});
+    return ()=>controller.abort();
+  }, [user, isLoading, isAdmin, navigate, authFetch]);
 
-  if (isLoading || !user) return null;
+  if (isLoading || !user || eligibility?.userId!==user.id) return <LabLoading/>;
+  if(eligibility.error)return <main className="student-page"><p role="alert">{eligibility.error}</p><Link to="/account">В личный кабинет</Link></main>;
+  if(!eligibility.allowed)return null;
 
   const pageBg = isLight ? '#f5f5f5' : '#0a0a0a';
   const cardBg = isLight ? '#ffffff' : '#141414';
@@ -61,6 +61,8 @@ export default function Teacher() {
 
         <div style={{ display: 'grid', gap: '1rem' }}>
           {isAdmin && <CurrentWeekWidget isLight={isLight} />}
+
+          <Link to="/teacher/students" style={{ display:'block', backgroundColor:cardBg, border:cardBorder, borderRadius:16, padding:'1.25rem', color:textPrimary, textDecoration:'none' }}><div style={{ fontSize:'1.15rem',fontWeight:600,marginBottom:'.3rem' }}>Мои студенты →</div><div style={{ color:textMuted,fontSize:'.9rem' }}>Выбравшие вас студенты и назначение доступа Lite.</div></Link>
 
           <Link
             to="/teacher/tests"

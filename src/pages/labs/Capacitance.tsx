@@ -1,11 +1,13 @@
+import LabLoading from '../../components/LabLoading'
 import {useLabVariantOverride} from '../../components/LabVariantBoundary'
 import type {CapVariant} from '../../lib/capacitance'
 import LabPageHeader from '../../components/LabPageHeader'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import StudentIdentityForm from '../../components/StudentIdentityForm'
+import CapacitanceInstructions from '../../components/CapacitanceInstructions'
 import CapacitanceControls from '../../components/CapacitanceControls'
-import CapacitanceApparatus from '../../components/CapacitanceApparatus'
+import CapacitanceApparatus, { CapacitanceMeters } from '../../components/CapacitanceApparatus'
 import LabComments from '../../components/LabComments'
 import CapacitanceManualReading from '../../components/CapacitanceManualReading'
 import CapacitanceReport, { capFormat, type CapSubmission } from '../../components/CapacitanceReport'
@@ -67,7 +69,7 @@ function Experiment({ assignment, authFetch }: { assignment: Assignment; authFet
     setNotice(`Ваши отсчёты записаны: опыт ${row+1}.`)
   }
   const submit = async () => {
-    if(!lite)return
+    if(!lite||saving)return
     const snapshot=JSON.stringify(book)
     if(pending.current?.snapshot!==snapshot)pending.current={snapshot,id:crypto.randomUUID()}
     setSaving(true);setNotice('')
@@ -82,25 +84,27 @@ function Experiment({ assignment, authFetch }: { assignment: Assignment; authFet
     const blob=new Blob(['\ufeff'+rows.map(r=>r.map(safe).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'})
     const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`capacitance-${variant.number}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
-  const hint = !connection?'Соберите цепь':!state.power?'Включите сеть':state.overload?'Перегрузка: сбросьте V₂':state.position==='A'?Math.abs(voltage-state.voltage)>.002?'Заряжается…':state.reset?'Сброс → Измерение, ключ → B':'Переведите ключ в B':state.reset?'Верните ключ в A':state.targetOutput!==null?'Измерение…':'Максимум V₂ удерживается'
+  const hint = !connection?'Соберите цепь':!state.power?'Включите сеть':state.overload?'Перегрузка: сбросьте V₂':state.position==='A'?Math.abs(voltage-state.voltage)>.002?'Заряжается…':state.reset?'Сброс → Измерение, ключ → B':'Переведите ключ в B':state.reset?'Верните ключ в A':state.targetOutput!==null?'Измерение…':'Запишите увиденный максимум V₂'
   return <main className="atwood-page lab-page-shell cd-page cap-page"><div className="atwood-container cd-container">
     <LabPageHeader number={7} title="Определение ёмкости конденсатора"/>
-    <div ref={workspace} className="atwood-grid cap-experiment-grid"><section className="atwood-card cd-panel cap-scene"><div className="cd-panel-title"><h2 className="atwood-card-title"><span>1</span> Лабораторный стенд</h2><div className="cap-zoom" aria-label="Увеличение приборов">{(['circuit','v1','v2'] as const).map(f=><button key={f} aria-pressed={focus===f} title={f==='circuit'?'Вся схема':f==='v1'?'Увеличить вольтметр V₁':'Увеличить вольтметр V₂'} onClick={()=>setFocus(f)}>{f==='circuit'?'Стенд':f==='v1'?'V₁':'V₂'}</button>)}</div></div><CapacitanceApparatus state={state} variant={variant} digital={pro} focus={focus} onAction={act}/></section>
+    <div ref={workspace} className="atwood-grid cap-experiment-grid"><section className="atwood-card cd-panel cap-scene"><div className="cd-panel-title"><h2 className="atwood-card-title"><span>1</span> Лабораторный стенд</h2><div className="cap-zoom" aria-label="Увеличение приборов">{(['circuit','v1','v2'] as const).map(f=><button key={f} aria-pressed={focus===f} title={f==='circuit'?'Вся схема':f==='v1'?'Увеличить вольтметр V₁':'Увеличить вольтметр V₂'} onClick={()=>setFocus(f)}>{f==='circuit'?'Стенд':f==='v1'?'V₁':'V₂'}</button>)}</div></div><CapacitanceApparatus state={state} variant={variant} digital={lite||pro} focus={focus} onAction={act}/></section>
       <section className="atwood-card cd-panel cd-controls"><h2 className="atwood-card-title"><span>2</span> Параметры опыта</h2><div className="cd-participant"><span>{assignment.profile.lastName} {assignment.profile.firstName} · {assignment.profile.group}</span><b>Вариант №{variant.number}</b></div>
-      <div className="cap-connected-summary"><b>{connection?CAP_LABELS[connection]:'Стенд не собран'}</b><span>Cэ = {capFormat(variant.reference)} мкФ</span></div>
+      <div className={`cap-connected-summary${connection?' is-connected':''}`} role="status"><b>{connection?CAP_LABELS[connection]:'Стенд не собран'}</b><span>Cэ = {capFormat(variant.reference)} мкФ</span></div>
       <CapacitanceControls state={state} onAction={act}/>
-      <label>Опыт · напряжение<select value={row} onChange={e=>setRow(Number(e.target.value))}>{voltages.map((u,i)=><option key={u} value={i}>Опыт {i+1} · {capFormat(u,2)} В</option>)}</select></label>
+      <label>Опыт<select value={row} onChange={e=>setRow(Number(e.target.value))}>{voltages.map((u,i)=><option key={u} value={i}>Опыт {i+1}</option>)}</select></label>
       <div className={`cd-status cap-live-status${state.power?' is-powered':''}`} role="status">{hint}</div>
-      {lite&&<details className="cap-help"><summary>Как выполнить</summary><div className="cap-help-body"><p>Вставьте Cэ и соедините его выводы с A и B. Включите сеть, задайте напряжение. Ключ A → дождитесь зарядки → сброс в «Измерение» → ключ B. Запишите максимум V₂. Перед повтором — сброс.</p><p>Для параллельного соединения: A → левые выводы обоих модулей, B → правые. Для последовательного: A → первый модуль → второй → B. Повторное соединение тех же контактов убирает провод.</p></div></details>}
+
+      <div className="cap-mobile-meters" data-focus={focus}><div className="cap-zoom" aria-label="Размер приборов">{(['circuit','v1','v2'] as const).map(f=><button key={f} aria-pressed={focus===f} onClick={()=>setFocus(f)}>{f==='circuit'?'Оба прибора':f==='v1'?'V₁':'V₂'}</button>)}</div><CapacitanceMeters state={state} digital={lite||pro}/></div>
       {pro&&<button className="cd-primary" disabled={!ready} onClick={record}>Записать максимум V₂ <span className="atwood-pro-badge">PRO</span></button>}
 
-      {lite&&!pro&&<CapacitanceManualReading disabled={!ready} onRecord={manualRecord}/>}
+      {lite&&!pro&&<CapacitanceManualReading key={`${state.mode}-${row}-${state.run}`} maximum={state.output} voltage={state.voltage} disabled={!ready} onRecord={manualRecord}/>}
       {!lite&&<Link to="/premium">Таблица и сдача · Lite</Link>}
-      {assignment.canMonitor&&<Link className="cap-monitor-link" to="/admin/capacitance-monitor" aria-label="Мониторинг студентов" title="Мониторинг студентов"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M4 4v16h16M8 16v-5m5 5V7m5 9v-8"/></svg></Link>}</section></div>
+      {lite&&<details className="cap-help"><summary>Как выполнить</summary><div className="cap-help-body"><p>Вставьте Cэ и соедините его выводы с A и B. Включите сеть, задайте напряжение. Ключ A → дождитесь зарядки → сброс в «Измерение» → ключ B. Запишите максимум V₂. Перед повтором — сброс.</p><p>Для параллельного соединения: A → левые выводы обоих модулей, B → правые. Для последовательного: A → первый модуль → второй → B. Повторное соединение тех же контактов убирает провод.</p></div></details>}
+      {pro&&assignment.canMonitor&&<Link className="cap-monitor-link" to="/admin/capacitance-monitor" aria-label="Мониторинг студентов" title="Мониторинг студентов"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M4 4v16h16M8 16v-5m5 5V7m5 9v-8"/></svg></Link>}</section></div>
     {(notice||storageError)&&<p className="cd-notice" role="status">{storageError||notice}</p>}
-    {lite&&<><section className="cd-panel cd-theory cap-instructions"><details><summary>Методика и формулы</summary><p>При выключенной сети вставьте Cэ в гнездо и откалибруйте интегратор при {voltages.map(u=>capFormat(u,2)).join('; ')} В. Выключите сеть, выньте Cэ и повторите пять опытов с Cₓ₁, затем с Cₓ₂. Для двух соединений установите оба неизвестных модуля и соедините их проводами. Перед каждым разрядом: замкните сброс, установите ключ A и напряжение, дождитесь зарядки, разомкните сброс, переведите ключ в B.</p><details><summary>Теория, формулы и допущения</summary><p>q = CU = kUинт; kᵢ = CэU / Uинт; Cₓ = ⟨k⟩Uинт / U. Постоянная k имеет единицу мкФ = мкКл/В. Среднее: ⟨C⟩ = ΣCᵢ/5; отклонения: |ΔCᵢ| = |Cᵢ − ⟨C⟩|; средняя абсолютная погрешность: Σ|ΔCᵢ|/5.</p><p>Cпар = Cₓ₁ + Cₓ₂; Cпос = Cₓ₁Cₓ₂ / (Cₓ₁ + Cₓ₂). δ = (Cэксп − Cтеор) / Cтеор · 100%. Сравните |δ| с относительной погрешностью измерений.</p><p>Для плоского конденсатора C = εε₀S/d, для уединённого шара C = 4πεε₀R. Ёмкость измеряется в фарадах; 1 мкФ = 10⁻⁶ Ф.</p><p>Учебная модель: зарядка имеет постоянную времени 0,22 с, заряд переносится в интегратор с плавным нарастанием показания V₂. Записывается установившийся максимум и соответствующее ему напряжение V₁. Максимальный отсчёт удерживается до сброса; медленная утечка не моделируется. Разброс V₂ до ±0,002 В, округление до 0,001 В; перегрузка свыше 10 В. Номиналы неизвестных конденсаторов и k постоянны для вашего варианта. Соединения определяются установленными модулями и проводами между контактами.</p></details></details></section>
+    {lite&&<><CapacitanceInstructions voltages={voltages}/>
     <CapacitanceReport book={book} reference={variant.reference} onChange={setBook} analysis={pro}/>
-    <section className="cd-panel"><div className="cd-save-row"><div><h2>Сохранить результаты</h2><p className="cd-muted">Черновик сохраняется на этом устройстве. Отправленный отчёт доступен преподавателю и на других устройствах. Изменённый отчёт сохраняется отдельной копией.</p></div><div className="cd-actions"><button disabled={saving} className="cd-primary" onClick={()=>void submit()}>{saving?'Сохраняем…':'Отправить отчёт'}</button>{pro&&<button onClick={exportCsv}>Скачать CSV · PRO</button>}</div></div>
+    <section className="cd-panel"><div className="cd-save-row"><div><h2>Сохранить результаты</h2><p className="cd-muted">Черновик сохраняется на этом устройстве. Отправленный отчёт доступен преподавателю и на других устройствах. Изменённый отчёт сохраняется отдельной копией.</p></div><div className="cd-actions"><button disabled={saving} className={`cd-primary cap-submit${saving?' is-sending':''}`} aria-busy={saving} onClick={()=>void submit()}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m3 11 18-8-8 18-3-8-7-2Zm7 2L21 3"/></svg>{saving?'Отправляем…':'Отправить отчёт'}</button>{pro&&<button className="cap-export" onClick={exportCsv}>Скачать CSV · PRO</button>}</div></div>
     {saved&&<div className="cap-saved" role="status"><p>Последняя отправка: {new Date(saved.createdAt).toLocaleString('ru-RU')} · {saved.status==='accepted'?'Принято':saved.status==='revision'?'На доработку':'Ожидает проверки'}.</p><p>Автопроверка: {saved.grade.correct} из {saved.grade.total} расчётов. {saved.comment}</p></div>}
     {history.length>0&&<details><summary>Отправленные отчёты · {history.length}</summary>{history.map(s=><details key={s.id}><summary>{new Date(s.createdAt).toLocaleString('ru-RU')} · {s.grade.correct}/{s.grade.total} · {s.status==='accepted'?'Принято':s.status==='revision'?'На доработку':'Отправлено'}</summary>{s.comment&&<p>{s.comment}</p>}<CapacitanceReport book={s.notebook} reference={s.variant.reference} analysis={pro} grade={s.grade}/></details>)}</details>}
     </section><LabComments authFetch={authFetch} admin={assignment.canModerateComments}/></>}
@@ -117,6 +121,7 @@ export default function Capacitance() {
     void studentRequest<Assignment>(endpoint,undefined,(p,init)=>authFetch(p,{...init,signal:controller.signal})).then(assignment=>{if(!controller.signal.aborted)setResult({id:profile.id,assignment})}).catch(e=>{if(!controller.signal.aborted)setResult({id:profile.id,error:e instanceof Error?e.message:'Не удалось загрузить установку.'})})
     return ()=>controller.abort()
   },[profile,authFetch,retry,isLite,isPremium])
+  if(loading || profile && !error && (result?.id!==profile.id || !result.assignment&&!result.error))return <LabLoading/>
   if(!loading&&profile&&result?.id===profile.id&&result.assignment)return <Experiment key={profile.id} assignment={result.assignment} authFetch={authFetch}/>
-  return <main className="student-page"><section className="student-panel"><h1>Определение ёмкости конденсатора · №7</h1>{loading?<p role="status">Загружаем профиль…</p>:error?<><p role="alert">{error}</p><button onClick={()=>void refresh()}>Повторить</button></>:profile?<><p role={result?.error?'alert':'status'}>{result?.id===profile.id&&result.error||'Загружаем индивидуальную установку…'}</p><button onClick={()=>setRetry(n=>n+1)}>Повторить загрузку</button></>:<StudentIdentityForm start onComplete={setProfile}/>}</section></main>
+  return <main className="atwood-page lab-page-shell cd-page cap-page"><div className="atwood-container cd-container"><LabPageHeader number={7} title="Определение ёмкости конденсатора"/><section className="cd-panel">{loading?<p role="status">Загружаем профиль…</p>:error?<><p role="alert">{error}</p><button onClick={()=>void refresh()}>Повторить</button></>:profile?<><p role={result?.error?'alert':'status'}>{result?.id===profile.id&&result.error||'Загружаем индивидуальную установку…'}</p><button onClick={()=>{setResult(null);setRetry(n=>n+1)}}>Повторить загрузку</button></>:<StudentIdentityForm start onComplete={setProfile}/>}</section></div></main>
 }

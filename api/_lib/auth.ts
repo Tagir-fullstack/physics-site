@@ -5,6 +5,7 @@ import { createClerkClient, verifyToken } from '@clerk/backend'
 import type { VercelRequest } from '@vercel/node'
 import { isAccountRevoked } from './accountRevocation.js'
 import { billingHasPremium } from './billing/store.js'
+import { metric } from '@vercel/functions'
 
 const CLERK_SECRET_KEY = process.env.CLERK_SECRET_KEY
 const CLERK_PUBLISHABLE_KEY = process.env.VITE_CLERK_PUBLISHABLE_KEY
@@ -87,10 +88,11 @@ export type ClerkUser = {
   isPremium: boolean
   liteUntil?: string | null
   accessRole?: 'admin' | 'user'
+  previewMode?: 'basic' | 'lite'
 }
 
 export function isOwner(user: ClerkUser | null): boolean {
-  return Boolean(user && (process.env.OWNER_USER_IDS || '').split(',').map(id => id.trim()).includes(user.userId))
+  return Boolean(user && !user.previewMode && (process.env.OWNER_USER_IDS || '').split(',').map(id => id.trim()).includes(user.userId))
 }
 
 export function premiumFromMetadata(...sources: Array<Record<string, unknown> | null | undefined>) {
@@ -106,7 +108,7 @@ export function premiumFromMetadata(...sources: Array<Record<string, unknown> | 
   return ['pro', 'premium', 'teacher'].includes(plan) && ['active', 'trial', 'trialing'].includes(status) && validPeriod
 }
 
-export async function getClerkUser(req: VercelRequest): Promise<ClerkUser | null> {
+async function resolveClerkUser(req: VercelRequest): Promise<ClerkUser | null> {
   const auth = req.headers.authorization
   const bearerToken = auth?.startsWith('Bearer ') ? auth.slice(7) : ''
   const cookieToken = typeof req.cookies?.__session === 'string' ? req.cookies.__session : ''
@@ -152,7 +154,7 @@ export async function getClerkUser(req: VercelRequest): Promise<ClerkUser | null
 }
 
 export function isAdmin(user: ClerkUser | null): boolean {
-  if (!user) return false
+  if (!user || user.previewMode) return false
   return isOwner(user) || user.accessRole === 'admin' || adminUserIds.includes(user.userId) ||
     adminUserIdSuffixes.some((suffix) => user.userId.endsWith(suffix)) || (
     Boolean(user.email) && adminEmails.includes(user.email.toLowerCase())
@@ -165,6 +167,23 @@ export function hasPremiumAccess(user: ClerkUser | null): boolean {
 
 export function hasLiteAccess(user: ClerkUser | null): boolean {
   return hasPremiumAccess(user) || Boolean(activeLiteUntil(user?.liteUntil))
+}
+
+// Preview is a restriction of verified rights, never a source of PRO/admin rights.
+export function restrictAccessForPreview(user: ClerkUser | null, mode: unknown): ClerkUser | null {
+  if (!user || (mode !== 'basic' && mode !== 'lite')) return user
+  const liteUntil = mode === 'lite'
+    ? hasPremiumAccess(user) ? new Date(Date.now() + 60000).toISOString() : activeLiteUntil(user.liteUntil)
+    : null
+  return { ...user, isPremium: false, accessRole: 'user', previewMode: mode, liteUntil }
+}
+
+export async function getClerkUser(req: VercelRequest): Promise<ClerkUser | null> {
+  const started = Date.now()
+  const user = restrictAccessForPreview(await resolveClerkUser(req), req.headers['x-physez-preview'])
+  metric('access_check.duration_ms', Date.now() - started)
+  metric('access_check.outcome', 1, { outcome: !user ? 'anonymous' : hasPremiumAccess(user) ? 'pro' : hasLiteAccess(user) ? 'lite' : 'basic' })
+  return user
 }
 
 

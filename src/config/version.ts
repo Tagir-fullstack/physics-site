@@ -9,4 +9,4 @@
  * When making changes, update the version here and add a corresponding
  * entry to the Changelog page (src/pages/Changelog.tsx).
  */
-export const SITE_VERSION = 'v2.13.0';
+export const SITE_VERSION = 'v2.14.0';
